@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: sudoku-daily-bingo-lucky
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: SGAME_HOST
+        value: 0.0.0.0
+      - key: SGAME_DISABLE_TUNNEL
+        value: "1"
+      - key: SGAME_SECRET
+        generateValue: true

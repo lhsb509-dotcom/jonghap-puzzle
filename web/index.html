@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="casual">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#5cb8f6" id="metaThemeColor" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="종합퍼즐" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png?v=20" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png?v=20" />
+  <link rel="manifest" href="/manifest.json" />
+  <title>종합퍼즐 — 스도쿠 · 오목 · 빙고 · 복불복</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("sgame_theme");
+        if (saved === "dark" || saved === "casual") {
+          document.documentElement.setAttribute("data-theme", saved);
+          var meta = document.getElementById("metaThemeColor");
+          if (meta) meta.setAttribute("content", saved === "dark" ? "#0b1020" : "#5cb8f6");
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/styles.css?v=20" />
+</head>
+<body>
+  <div class="mobile-shell">
+    <!-- 상단 앱 바 -->
+    <header class="app-header">
+      <div class="app-logo">
+        <img class="logo-icon-img" src="/static/icons/icon-192.png?v=20" alt="종합퍼즐" />
+        <div>
+          <div class="logo-title">
+            <span class="l-s">종</span><span class="l-d">합</span><span class="l-k">퍼</span><span class="l-u2">즐</span>
+          </div>
+          <div class="logo-sub">스도쿠 · 오목 · 빙고 · 복불복</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btnThemeToggle" class="icon-pill" title="라이트/다크 테마 전환">🌙</button>
+        <button id="btnCopySiteUrl" class="icon-pill" title="사이트 주소 바로 복사">🔗</button>
+        <button id="btnMobileInstall" class="icon-pill" title="모바일 앱 설치 / 폰에서 열기">📱</button>
+        <button id="btnSoundToggle" class="icon-pill" title="효과음 켜기/끄기">🔊</button>
+        <button id="btnProfile" class="profile-pill">
+          <span id="headerAvatar">🎯</span>
+          <span id="headerNickname">로그인</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 모바일 앱 설치 유도 배너 (미설치 브라우저에서만 표시) -->
+    <div id="installBanner" class="install-banner hidden">
+      <div class="install-banner-left">
+        <img class="install-banner-ico" src="/static/icons/icon-192.png?v=20" alt="" />
+        <div>
+          <div class="install-banner-title">앱으로 설치해 전체화면 플레이!</div>
+          <div class="install-banner-sub" id="installBannerSub">홈 화면에 추가하면 앱처럼 바로 실행됩니다.</div>
+        </div>
+      </div>
+      <div class="install-banner-actions">
+        <button class="btn btn-green btn-sm" id="btnBannerInstall">📲 앱 설치</button>
+        <button class="close-btn" id="btnBannerClose" title="닫기">✕</button>
+      </div>
+    </div>
+
+    <!-- 메인 컨텐츠 -->
+    <main id="appMain" class="app-main"></main>
+
+    <!-- 하단 6대 메인 탭 네비게이션 -->
+    <nav class="bottom-nav" id="bottomNav">
+      <button class="tab-btn active" data-tab="sudoku"><span class="tab-ico">🧩</span><span>SUDOKU</span></button>
+      <button class="tab-btn" data-tab="omok"><span class="tab-ico">⚫</span><span>OMOK</span></button>
+      <button class="tab-btn" data-tab="bingo"><span class="tab-ico">🎯</span><span>BINGO</span></button>
+      <button class="tab-btn" data-tab="lucky"><span class="tab-ico">🎲</span><span>LUCKY</span></button>
+      <button class="tab-btn" data-tab="friends"><span class="tab-ico">👥</span><span>FRIENDS</span></button>
+      <button class="tab-btn" data-tab="ranking"><span class="tab-ico">🏆</span><span>RANKING</span></button>
+    </nav>
+  </div>
+
+  <!-- 로그인 / 회원가입 / 프로필 모달 -->
+  <div id="authModal" class="modal-mask hidden">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3 id="authModalTitle">계정 시작하기</h3>
+        <button id="closeAuthModal" class="close-btn" aria-label="모달 닫기">✕ 닫기</button>
+      </div>
+      <div id="authModalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- 축하 콘페티 캔버스 & 토스트 -->
+  <canvas id="confettiCanvas" class="confetti-canvas hidden"></canvas>
+  <div id="toastBox" class="toast-box"></div>
+
+  <script type="module" src="/static/js/app.js?v=20"></script>
+</body>
+</html>

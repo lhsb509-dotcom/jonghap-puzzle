@@ -1,0 +1,498 @@
+/**
+ * 2. FRIENDS BINGO 탭 (2~3명 제한 · 5×5(1~25) & 7×7(1~49) 두 가지 버전 · 각자 한 번씩 숫자 선택 턴제).
+ */
+import { api, buildInviteLink, connectRoomWS, esc, shareOrCopyLink } from "../api.js?v=20";
+import { launchConfetti, sfx } from "../sound.js?v=20";
+
+export async function renderBingoView(root, ctx) {
+  const st = ctx.state.bingo;
+  const sub = st.sub || "lobby";
+
+  if (st.room) {
+    renderBingoRoom(root, ctx);
+    return;
+  }
+
+  root.innerHTML = `
+    <div class="sub-pills">
+      <button class="sub-pill ${sub === "lobby" ? "active" : ""}" data-bs="lobby">빙고방 만들기 / 참가</button>
+      <button class="sub-pill ${sub === "history" ? "active" : ""}" data-bs="history">빙고 기록</button>
+    </div>
+    <div id="bingoBody"></div>
+  `;
+
+  root.querySelectorAll("[data-bs]").forEach((b) => {
+    b.addEventListener("click", () => {
+      st.sub = b.dataset.bs;
+      renderBingoView(root, ctx);
+    });
+  });
+
+  const body = root.querySelector("#bingoBody");
+
+  if (sub === "history") {
+    try {
+      const res = await api.bingoHistory();
+      const hist = res.history || [];
+      body.innerHTML = `
+        <div class="card">
+          <h3 class="card-title">📋 내 빙고 플레이 기록</h3>
+          <div style="margin-top:10px;">
+            ${
+              hist.length
+                ? hist
+                    .map(
+                      (h) => `
+                  <div class="list-item">
+                    <div>
+                      <strong>${esc(h.title)}</strong>
+                      <span class="badge b-cyan">${h.board_size || 5}×${h.board_size || 5}</span>
+                      <div class="small muted">방 #${esc(h.room_code)} · ${h.bingo_lines}줄 완성 · 총 ${h.total_draws}턴</div>
+                    </div>
+                    <span class="badge ${h.rank_no === 1 ? "b-amber" : "b-purple"}">${h.rank_no}등</span>
+                  </div>`
+                    )
+                    .join("")
+                : `<p class="muted small">아직 완료된 빙고 기록이 없습니다.</p>`
+            }
+          </div>
+        </div>`;
+    } catch (e) {
+      body.innerHTML = `<div class="card muted">${esc(e.message)}</div>`;
+    }
+    return;
+  }
+
+  const selSize = st.selectedBoardSize || 5;
+
+  body.innerHTML = `
+    <div class="card">
+      <div class="card-head">
+        <h3 class="card-title">🎯 FRIENDS BINGO 방 만들기</h3>
+        <span class="badge b-pink">최대 4명 · 턴제</span>
+      </div>
+      <p class="small muted" style="margin-top:0;">
+        참가자(2~4명)가 번갈아 가며 자신의 빙고판에서 숫자를 하나씩 누르는 턴제 빙고입니다.
+      </p>
+
+      <label class="label">빙고판 버전 선택 (2가지)</label>
+      <div class="grid-2" style="margin-bottom:8px;">
+        <button class="lucky-tile ${selSize === 5 ? "tile-active" : ""}" id="pickSize5">
+          <div class="t-ico">5️⃣</div>
+          <div class="t-name">5×5 숫자 빙고</div>
+          <div class="t-desc">숫자 1 ~ 25 (빠른 대결)</div>
+        </button>
+        <button class="lucky-tile ${selSize === 7 ? "tile-active-pink" : ""}" id="pickSize7">
+          <div class="t-ico">7️⃣</div>
+          <div class="t-name">7×7 숫자 빙고</div>
+          <div class="t-desc">숫자 1 ~ 49 (전략 대결)</div>
+        </button>
+      </div>
+
+      <label class="label">방 제목</label>
+      <input id="bTitle" class="input" value="${selSize}×${selSize} 친구 빙고 한 판!" />
+
+      <div class="grid-2">
+        <div>
+          <label class="label">승리 목표 줄 수</label>
+          <select id="bMode" class="select">
+            <option value="1line">1줄 먼저 완성</option>
+            <option value="2line">2줄 먼저 완성</option>
+            <option value="3line" selected>3줄 먼저 완성 (추천)</option>
+            <option value="normal">5줄 먼저 완성</option>
+            <option value="full">풀빙고 (전체 완성)</option>
+          </select>
+        </div>
+        <div>
+          <label class="label">최대 참가 인원 (최대 4명)</label>
+          <select id="bMax" class="select">
+            <option value="2">2명 (1:1 대결)</option>
+            <option value="3">3명</option>
+            <option value="4" selected>4명 (최대 인원)</option>
+          </select>
+        </div>
+      </div>
+
+      <button class="btn btn-primary btn-block" id="btnCreateBingo" style="margin-top:12px;">
+        🎯 ${selSize}×${selSize} 빙고방 만들기
+      </button>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h3 class="card-title">🟢 열려 있는 빙고방 (숫자 눌러 바로 입장!)</h3>
+        <button class="btn btn-sm" id="btnRefreshBingoRooms">↻ 새로고침</button>
+      </div>
+      <div id="openBingoRoomsBox"><div class="muted small">열려 있는 방을 불러오는 중...</div></div>
+    </div>
+
+    <div class="card">
+      <h3 class="card-title">🔢 방 번호(숫자)로 직접 참가</h3>
+      <div class="row" style="margin-top:8px;">
+        <input id="bJoinCode" class="input" inputmode="numeric" style="flex:1; font-weight:800; letter-spacing:2px;" placeholder="방 번호 숫자 4자리 입력 (예: 4829)" />
+        <button class="btn btn-cyan" id="btnJoinBingo">입장</button>
+      </div>
+    </div>
+  `;
+
+  const loadOpenRooms = async () => {
+    const box = body.querySelector("#openBingoRoomsBox");
+    if (!box) return;
+    try {
+      const res = await api.bingoRooms();
+      const rooms = res.rooms || [];
+      if (!rooms.length) {
+        box.innerHTML = `<div class="muted small">현재 열려 있는 빙고방이 없습니다. 위에서 방을 만들면 여기에 숫자 방 번호가 바로 표시됩니다!</div>`;
+        return;
+      }
+      box.innerHTML = rooms
+        .map(
+          (rm) => `
+        <div class="list-item">
+          <div class="row" style="gap:10px; flex:1; min-width:0;">
+            <span class="room-num-pill">${esc(rm.room_code)}</span>
+            <div style="min-width:0;">
+              <div style="font-weight:800; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(rm.title)}</div>
+              <div class="small muted">${esc(rm.mode_label)} · 방장 ${esc(rm.host_nickname || "유저")} · ${rm.player_count}/${rm.max_players}명</div>
+            </div>
+          </div>
+          ${
+            rm.can_join
+              ? `<button class="btn btn-green btn-sm" data-quick-join="${esc(rm.room_code)}">바로 입장</button>`
+              : `<span class="badge b-amber">${rm.status === "playing" ? "진행 중" : "만원"}</span>`
+          }
+        </div>`
+        )
+        .join("");
+
+      box.querySelectorAll("[data-quick-join]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          try {
+            const joined = await api.bingoJoin(btn.dataset.quickJoin);
+            enterBingoRoom(joined, root, ctx);
+          } catch (e) { ctx.toast(e.message, "err"); }
+        });
+      });
+    } catch (e) {
+      box.innerHTML = `<div class="muted small">${esc(e.message)}</div>`;
+    }
+  };
+  loadOpenRooms();
+  body.querySelector("#btnRefreshBingoRooms").addEventListener("click", loadOpenRooms);
+  if (st.lobbyTimer) clearInterval(st.lobbyTimer);
+  st.lobbyTimer = setInterval(() => {
+    if (ctx.state.tab === "bingo" && !st.room && (st.sub || "lobby") === "lobby") loadOpenRooms();
+  }, 5000);
+
+  body.querySelector("#pickSize5").addEventListener("click", () => {
+    st.selectedBoardSize = 5;
+    sfx.playClick();
+    renderBingoView(root, ctx);
+  });
+  body.querySelector("#pickSize7").addEventListener("click", () => {
+    st.selectedBoardSize = 7;
+    sfx.playClick();
+    renderBingoView(root, ctx);
+  });
+
+  body.querySelector("#btnCreateBingo").addEventListener("click", async () => {
+    try {
+      const rm = await api.bingoCreate({
+        title: body.querySelector("#bTitle").value.trim(),
+        mode: body.querySelector("#bMode").value,
+        board_size: selSize,
+        max_players: Number(body.querySelector("#bMax").value),
+      });
+      enterBingoRoom(rm, root, ctx);
+    } catch (e) { ctx.toast(e.message, "err"); }
+  });
+
+  body.querySelector("#btnJoinBingo").addEventListener("click", async () => {
+    const code = body.querySelector("#bJoinCode").value.trim();
+    if (!code) return ctx.toast("방 번호를 입력하세요.", "err");
+    try {
+      const rm = await api.bingoJoin(code);
+      enterBingoRoom(rm, root, ctx);
+    } catch (e) { ctx.toast(e.message, "err"); }
+  });
+}
+
+export function enterBingoRoom(rm, root, ctx) {
+  const st = ctx.state.bingo;
+  if (st.wsClose) st.wsClose();
+  st.room = rm;
+  st.lastDrawn = rm.latest_number;
+
+  st.wsClose = connectRoomWS("bingo", rm.room_code, async () => {
+    try {
+      const fresh = await api.bingoState(rm.room_code);
+      if (fresh.status === "closed") {
+        if (st.wsClose) st.wsClose();
+        st.wsClose = null;
+        st.room = null;
+        ctx.toast("방장이 방을 닫아 로비로 이동했습니다.");
+        if (ctx.state.tab === "bingo") renderBingoView(root, ctx);
+        return;
+      }
+      const prevStatus = st.room?.status;
+      const prevLatest = st.room?.latest_number;
+      st.room = fresh;
+      if (fresh.latest_number && fresh.latest_number !== prevLatest) sfx.playDraw();
+      if (prevStatus !== "finished" && fresh.status === "finished") {
+        sfx.playFanfare();
+        launchConfetti();
+      }
+      if (ctx.state.tab === "bingo") renderBingoRoom(root, ctx);
+    } catch (_) {}
+  });
+  renderBingoRoom(root, ctx);
+}
+
+function renderBingoRoom(root, ctx) {
+  const st = ctx.state.bingo;
+  const r = st.room;
+  const meId = ctx.user?.id;
+  const isHost = r.host_id === meId;
+  const invLink = buildInviteLink("bingo", r.room_code);
+  const markedSet = new Set(r.my_marked || []);
+  const size = r.board_size || 5;
+  const maxNum = r.max_number || size * size;
+  const isMyTurn = Boolean(r.is_my_turn && r.status === "playing");
+
+  root.innerHTML = `
+    <div class="card">
+      <div class="card-head">
+        <div class="row" style="gap:10px;">
+          <span class="room-num-pill" title="친구에게 이 숫자 방 번호를 알려주세요">${esc(r.room_code)}</span>
+          <div>
+            <h3 class="card-title">🎯 ${esc(r.title)}</h3>
+            <div class="small muted">방 번호 <strong>${esc(r.room_code)}</strong> · ${esc(r.mode_label)} (1~${maxNum}) · 라운드 #${r.round_no}</div>
+          </div>
+        </div>
+        <button class="btn btn-sm" id="btnLeaveBingo">← 처음으로</button>
+      </div>
+      <div class="row">
+        <span class="badge ${r.status === "playing" ? "b-green" : r.status === "finished" ? "b-amber" : "b-cyan"}">${r.status === "waiting" ? "대기실" : r.status === "playing" ? "턴제 진행 중" : "경기 종료"}</span>
+        <span class="badge b-purple">${r.participants.length} / ${r.max_players}명 (최대 4명)</span>
+        <button class="btn btn-sm btn-cyan" id="btnCopyBingoInv">🔗 친구 초대 링크</button>
+      </div>
+    </div>
+
+    ${
+      r.status === "playing" || r.status === "finished"
+        ? `
+      <!-- 현재 턴 안내 & 최근 선택 숫자 -->
+      ${
+        r.status === "playing"
+          ? `<div class="turn-banner ${isMyTurn ? "my-turn" : "wait-turn"}">
+               ${
+                 isMyTurn
+                   ? `🔥 지금 내 차례입니다! 아래 빙고판에서 숫자를 1개 누르세요!`
+                   : `⏳ <strong>${esc(r.current_turn_nickname)}</strong>님의 차례입니다. 선택을 기다리는 중...`
+               }
+             </div>`
+          : ""
+      }
+
+      <div class="card" style="text-align:center;">
+        <div class="small muted" style="margin-bottom:6px;">
+          최근 선택된 숫자 (${r.drawn_numbers.length}/${maxNum})
+          ${r.latest_caller ? ` · 선택: <strong>${esc(r.latest_caller)}</strong>` : ""}
+        </div>
+        <div class="bingo-ball">${r.latest_number ?? "-"}</div>
+        <div class="row" style="justify-content:center; margin-top:10px;">
+          ${(r.recent_calls || [])
+            .map((c, i) => `<span class="badge ${i === 0 ? "b-amber" : "b-cyan"}">${c.number}${c.caller_name ? ` (${esc(c.caller_name)})` : ""}</span>`)
+            .join("")}
+        </div>
+      </div>
+
+      <!-- 1등 축하 / 결과 화면 -->
+      ${
+        r.status === "finished"
+          ? `
+        <div class="card theme-gold" style="text-align:center;">
+          <div style="font-size:24px; font-weight:900;">🏆 빙고 우승자 결정!</div>
+          <div style="margin:10px 0;">
+            ${(r.results || [])
+              .map(
+                (res) => `
+              <div class="list-item">
+                <div><strong>${res.rank_no}등</strong> ${res.rank_no === 1 ? "👑" : ""} ${esc(res.nickname)}</div>
+                <span class="badge ${res.rank_no === 1 ? "b-amber" : "b-cyan"}">${res.bingo_lines}줄 완성</span>
+              </div>`
+              )
+              .join("")}
+          </div>
+          ${
+            isHost
+              ? `<div class="grid-2" style="margin-top:8px;">
+                   <button class="btn btn-primary" id="btnRestart5">↻ 5×5로 재시작</button>
+                   <button class="btn btn-pink" id="btnRestart7">↻ 7×7로 재시작</button>
+                 </div>`
+              : `<div class="small muted">방장이 새 라운드를 시작할 수 있습니다.</div>`
+          }
+        </div>`
+          : ""
+      }
+
+      <!-- 내 N×N 빙고판 (내 차례에 터치해서 숫자 선택!) -->
+      ${
+        r.my_board
+          ? `
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">내 ${size}×${size} 빙고판 (1~${maxNum})</h3>
+            <span class="badge b-green">${(r.my_completed_lines || []).length} / ${r.target_lines}줄</span>
+          </div>
+          <div class="bingo-grid size-${size}">
+            ${r.my_board
+              .flat()
+              .map((num) => {
+                const isMarked = markedSet.has(num);
+                const clickable = isMyTurn && !isMarked;
+                return `<button class="bingo-cell ${isMarked ? "marked" : ""} ${clickable ? "clickable-turn" : ""}" data-bnum="${num}" ${isMarked ? "disabled" : ""}>${num}</button>`;
+              })
+              .join("")}
+          </div>
+        </div>`
+          : ""
+      }
+    `
+        : ""
+    }
+
+    <!-- 참가자 목록 & 턴 순서 -->
+    <div class="card">
+      <div class="card-head">
+        <h3 class="card-title">참가자 현황 (최대 4명)</h3>
+        ${
+          r.status === "waiting"
+            ? isHost
+              ? `<button class="btn btn-green btn-sm" id="btnStartBingo">${
+                  r.participants.every((p) => p.is_ready) && r.participants.length >= 2
+                    ? `▶ 게임 시작 (${r.participants.length}명)`
+                    : `⚡ 강제 시작 (${r.participants.length}명)`
+                }</button>`
+              : `<button class="btn btn-cyan btn-sm" id="btnReadyBingo">준비 전환</button>`
+            : ""
+        }
+      </div>
+      ${
+        r.status === "waiting" && isHost
+          ? `<div class="small muted" style="margin-bottom:8px;">※ 방장은 다른 인원이 준비하지 않거나 인원이 덜 모여도 위 버튼으로 바로 강제 시작할 수 있습니다.</div>`
+          : ""
+      }
+      ${r.participants
+        .map(
+          (p) => `
+        <div class="list-item ${p.is_turn ? "is-turn-row" : ""}">
+          <div>
+            <span>${esc(p.avatar_emoji)}</span>
+            <strong>${esc(p.nickname)}</strong>
+            ${p.is_host ? `<span class="badge b-amber">방장</span>` : ""}
+            ${p.is_turn ? `<span class="badge b-green">👈 현재 차례</span>` : ""}
+          </div>
+          <div class="row">
+            ${
+              r.status === "waiting"
+                ? `<span class="badge ${p.is_ready ? "b-green" : "b-purple"}">${p.is_ready ? "준비 완료" : "대기 중"}</span>`
+                : `<span class="badge b-cyan">${p.bingo_lines}줄</span>${p.finish_rank ? `<span class="badge b-amber">${p.finish_rank}등</span>` : ""}`
+            }
+          </div>
+        </div>`
+        )
+        .join("")}
+      ${
+        r.seed_hash
+          ? `<div class="seed-box">
+               🔒 <strong>공정성 시드 해시(SHA-256):</strong> ${esc(r.seed_hash)}
+               ${r.raw_seed_revealed ? `<br/>✅ <strong>공개 원본 시드:</strong> ${esc(r.raw_seed_revealed)} (${r.seed_verified ? "무결성 검증 통과" : "불일치"})` : ""}
+             </div>`
+          : ""
+      }
+    </div>
+  `;
+
+  root.querySelector("#btnCopyBingoInv").addEventListener("click", async () => {
+    await shareOrCopyLink(`FRIENDS BINGO ${size}×${size}`, invLink, () =>
+      ctx.toast(`초대 링크가 복사되었습니다! 친구에게 공유하세요.`, "ok")
+    );
+  });
+
+  root.querySelector("#btnLeaveBingo").addEventListener("click", async () => {
+    await api.bingoLeave(r.room_code).catch(() => {});
+    if (st.wsClose) st.wsClose();
+    st.wsClose = null;
+    st.room = null;
+    renderBingoView(root, ctx);
+  });
+
+  const btnStart = root.querySelector("#btnStartBingo");
+  if (btnStart) {
+    btnStart.addEventListener("click", async () => {
+      try {
+        st.room = await api.bingoStart(r.room_code);
+        sfx.playDraw();
+        renderBingoRoom(root, ctx);
+      } catch (e) { ctx.toast(e.message, "err"); }
+    });
+  }
+
+  const btnReady = root.querySelector("#btnReadyBingo");
+  if (btnReady) {
+    btnReady.addEventListener("click", async () => {
+      try {
+        st.room = await api.bingoReady(r.room_code);
+        sfx.playClick();
+        renderBingoRoom(root, ctx);
+      } catch (e) { ctx.toast(e.message, "err"); }
+    });
+  }
+
+  const btnR5 = root.querySelector("#btnRestart5");
+  if (btnR5) {
+    btnR5.addEventListener("click", async () => {
+      try {
+        st.room = await api.bingoRestart(r.room_code, null, 5);
+        sfx.playDraw();
+        renderBingoRoom(root, ctx);
+      } catch (e) { ctx.toast(e.message, "err"); }
+    });
+  }
+  const btnR7 = root.querySelector("#btnRestart7");
+  if (btnR7) {
+    btnR7.addEventListener("click", async () => {
+      try {
+        st.room = await api.bingoRestart(r.room_code, null, 7);
+        sfx.playDraw();
+        renderBingoRoom(root, ctx);
+      } catch (e) { ctx.toast(e.message, "err"); }
+    });
+  }
+
+  // 내 차례에 빙고판 숫자 칸 클릭 → 서버로 선택 전송!
+  root.querySelectorAll("[data-bnum]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const n = Number(btn.dataset.bnum);
+      if (!n || r.status !== "playing") return;
+      if (!r.is_my_turn) {
+        sfx.playError();
+        return ctx.toast(`지금은 ${r.current_turn_nickname}님의 차례입니다!`, "err");
+      }
+      try {
+        const updated = await api.bingoSelect(r.room_code, n);
+        st.room = updated;
+        sfx.playCheck();
+        if (updated.status === "finished") {
+          sfx.playFanfare();
+          launchConfetti();
+        }
+        renderBingoRoom(root, ctx);
+      } catch (e) {
+        sfx.playError();
+        ctx.toast(e.message, "err");
+      }
+    });
+  });
+}
