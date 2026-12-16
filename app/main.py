@@ -792,7 +792,7 @@ _RUNTIME_PUBLIC_URL = os.environ.get("SGAME_PUBLIC_URL", "").strip().rstrip("/")
 
 
 class LocalRecordReq(BaseModel):
-    game_category: str = Field(...)  # sudoku | omok
+    game_category: str = Field(...)  # sudoku | omok | bingo
     sub_mode: str = Field(default="")
     won: bool = Field(default=True)
     completed: bool = Field(default=True)
@@ -808,7 +808,7 @@ class PublicUrlReq(BaseModel):
 
 @app.post("/api/local-record")
 def api_local_record(req: LocalRecordReq, user: Dict[str, Any] = Depends(auth.get_current_user)) -> Dict[str, Any]:
-    if req.game_category not in ("sudoku", "omok"):
+    if req.game_category not in ("sudoku", "omok", "bingo"):
         raise HTTPException(status_code=400, detail="지원하지 않는 기록 카테고리입니다.")
     db.record_game_history(
         user_id=user["id"],

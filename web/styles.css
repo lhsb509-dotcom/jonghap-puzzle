@@ -1527,3 +1527,658 @@ html[data-theme="dark"] .toast.ok { border-color: var(--green); background: #0c2
 .omok-action-bar {
   margin-top: 9px;
 }
+
+
+/* ==========================================================================
+   V5.0 — 3D 입체 보드 (스도쿠 · 오목 · 빙고) & 단계별 개인 미션 UI
+   ========================================================================== */
+.mode-switch-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.mode-switch-btn {
+  padding: 8px 8px;
+  border-radius: 12px;
+  border: 2px solid var(--border);
+  border-bottom-width: 3px;
+  background: var(--bg-elev);
+  color: var(--muted);
+  font-weight: 900;
+  font-size: 12px;
+  cursor: pointer;
+  transition: transform 0.1s, border-color 0.15s, background 0.15s;
+}
+.mode-switch-btn.active {
+  color: #fff;
+  background: linear-gradient(180deg, #43b0ff 0%, #1d7be5 100%);
+  border-color: #135eb5;
+  box-shadow: 0 3px 10px rgba(29, 123, 229, 0.25);
+}
+.mode-switch-btn:active { transform: translateY(1.5px); }
+
+.mission-summary-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.mission-progress-track {
+  width: 100%;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--bg-soft);
+  border: 1.5px solid var(--border);
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+.mission-progress-fill {
+  height: 100%;
+  min-width: 4%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #22c55e 0%, #38bdf8 55%, #f59e0b 100%);
+  transition: width 0.35s ease;
+}
+
+.mission-focus-card {
+  background: linear-gradient(180deg, rgba(255, 251, 235, 0.95) 0%, rgba(254, 243, 199, 0.65) 100%);
+  border: 2px solid #f59e0b;
+  border-radius: 15px;
+  padding: 11px 12px;
+  margin-bottom: 10px;
+  box-shadow: 0 4px 12px rgba(245, 158, 11, 0.15);
+}
+html[data-theme="dark"] .mission-focus-card {
+  background: linear-gradient(135deg, rgba(30, 41, 59, 0.92), rgba(51, 65, 85, 0.72));
+  border-color: #f59e0b;
+}
+
+.mission-goal-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 6px 9px;
+  margin-bottom: 7px;
+  border-radius: 11px;
+  background: var(--bg-soft);
+  border: 1.5px solid var(--border);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.mission-star-pop {
+  font-size: 28px;
+  letter-spacing: 4px;
+  margin: 4px 0;
+  animation: popBall 0.45s cubic-bezier(.22, 1.5, .36, 1);
+}
+
+.stage-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+.stage-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 7px 3px;
+  border-radius: 12px;
+  border: 2px solid var(--border);
+  border-bottom-width: 4px;
+  background: var(--bg-elev);
+  color: var(--text);
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.15s, box-shadow 0.15s;
+}
+.stage-tile:active { transform: translateY(1.5px); }
+.stage-tile .st-num { font-size: 10px; font-weight: 900; color: var(--muted); }
+.stage-tile .st-ico { font-size: 17px; line-height: 1.15; }
+.stage-tile .st-stars { font-size: 9px; font-weight: 800; color: var(--accent-amber); white-space: nowrap; }
+
+.stage-tile.cleared {
+  background: linear-gradient(180deg, #f0fdf4 0%, #dcfce7 100%);
+  border-color: #4ade80;
+}
+html[data-theme="dark"] .stage-tile.cleared {
+  background: linear-gradient(180deg, rgba(20, 83, 45, 0.55) 0%, rgba(15, 23, 42, 0.85) 100%);
+  border-color: #22c55e;
+}
+.stage-tile.frontier {
+  border-color: #f59e0b;
+  background: linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%);
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.24);
+}
+html[data-theme="dark"] .stage-tile.frontier {
+  background: linear-gradient(180deg, rgba(120, 53, 15, 0.5) 0%, rgba(30, 41, 59, 0.9) 100%);
+}
+.stage-tile.selected {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2.5px rgba(45, 140, 240, 0.35), 0 4px 10px rgba(45, 140, 240, 0.22);
+  transform: translateY(-2px);
+}
+.stage-tile.locked {
+  opacity: 0.52;
+  background: var(--bg-soft);
+  border-style: dashed;
+  border-bottom-width: 2px;
+}
+.stage-tile.locked .st-ico { font-size: 11px; font-weight: 800; color: var(--muted); }
+.stage-tile.locked .st-stars { color: var(--muted); }
+.stage-tile.is-boss:not(.locked) {
+  border-color: #f59e0b;
+  background: linear-gradient(180deg, #fff9db 0%, #fde68a 100%);
+}
+html[data-theme="dark"] .stage-tile.is-boss:not(.locked) {
+  background: linear-gradient(180deg, rgba(161, 98, 7, 0.55) 0%, rgba(30, 41, 59, 0.92) 100%);
+  border-color: #fbbf24;
+}
+
+/* 100단계 초급 / 중급 / 상급 등급 탭 & 챕터 필 */
+.grade-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  margin-bottom: 7px;
+}
+.grade-tab {
+  padding: 6px 4px;
+  border-radius: 11px;
+  border: 2px solid var(--border);
+  border-bottom-width: 3px;
+  background: var(--bg-elev);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+  transition: all 0.14s;
+}
+.grade-tab.active.g-beginner {
+  color: #fff;
+  background: linear-gradient(180deg, #34d399 0%, #16a34a 100%);
+  border-color: #15803d;
+}
+.grade-tab.active.g-inter {
+  color: #fff;
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+  border-color: #0369a1;
+}
+.grade-tab.active.g-adv {
+  color: #fff;
+  background: linear-gradient(180deg, #fb923c 0%, #dc2626 100%);
+  border-color: #b91c1c;
+}
+
+.chapter-pills {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.chapter-pill {
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border);
+  border-bottom-width: 2.5px;
+  background: var(--bg-elev);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.12s;
+}
+.chapter-pill.active {
+  color: #fff;
+  background: linear-gradient(180deg, #60a5fa 0%, #2563eb 100%);
+  border-color: #1d4ed8;
+}
+.chapter-pill.ch-locked {
+  opacity: 0.55;
+}
+.chapter-pill.ch-jump {
+  margin-left: auto;
+  color: var(--accent-amber);
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.12);
+}
+
+/* --- 🧊 3D 스도쿠 시점 & 재질 스킨 HUD + 2026 트렌드 3D 디오라마 스테이지 --- */
+.sdk-3d-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 7px;
+}
+.sdk-3d-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.sdk-3d-btn {
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border);
+  border-bottom-width: 2.5px;
+  background: var(--bg-elev);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.12s;
+}
+.sdk-3d-btn.active {
+  color: #fff;
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+  border-color: #0369a1;
+  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.28);
+}
+.sdk-3d-btn.skin-btn.active {
+  background: linear-gradient(180deg, #c084fc 0%, #7c3aed 100%);
+  border-color: #6d28d9;
+  box-shadow: 0 2px 8px rgba(124, 58, 237, 0.28);
+}
+
+.sdk-3d-scene {
+  perspective: 960px;
+  perspective-origin: 50% 40%;
+  padding: 6px 6px 22px;
+  overflow: visible;
+}
+.sdk-3d-scene.angle-flat {
+  padding: 2px 0 6px;
+}
+
+.sdk-3d-board {
+  transform-style: preserve-3d;
+  transition: transform 0.34s cubic-bezier(.22, 1, .36, 1), box-shadow 0.34s ease, background 0.3s ease;
+  will-change: transform;
+  position: relative;
+}
+
+/* 동적 스튜디오 광원(Key Light) 반사 레이어 */
+.sdk-3d-light-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 9;
+  background: radial-gradient(
+    circle at var(--light-x, 30%) var(--light-y, 20%),
+    rgba(255, 255, 255, 0.28) 0%,
+    rgba(255, 255, 255, 0.06) 36%,
+    transparent 70%
+  );
+  mix-blend-mode: soft-light;
+}
+.sdk-3d-scene.angle-flat .sdk-3d-light-sheen {
+  display: none;
+}
+
+/* 시점 각도 프리셋 */
+.sdk-3d-scene.angle-classic .sdk-3d-board {
+  transform: rotateX(calc(16deg + var(--tilt-x, 0deg))) rotateY(var(--tilt-y, 0deg));
+}
+.sdk-3d-scene.angle-deep .sdk-3d-board {
+  transform: rotateX(calc(25deg + var(--tilt-x, 0deg))) rotateY(var(--tilt-y, 0deg)) scale(0.95);
+}
+.sdk-3d-scene.angle-isoL .sdk-3d-board {
+  transform: rotateX(calc(19deg + var(--tilt-x, 0deg))) rotateY(calc(-11deg + var(--tilt-y, 0deg))) scale(0.94);
+}
+.sdk-3d-scene.angle-isoR .sdk-3d-board {
+  transform: rotateX(calc(19deg + var(--tilt-x, 0deg))) rotateY(calc(11deg + var(--tilt-y, 0deg))) scale(0.94);
+}
+.sdk-3d-scene.angle-flat .sdk-3d-board {
+  transform: none;
+}
+
+/* ==========================================================================
+   스킨 1 (기본 · 2026 트렌드): Soft Claymorphism 3D 토이 블록 디오라마
+   ========================================================================== */
+.sdk-3d-scene.skin-clay .sdk-3d-board {
+  padding: 9px;
+  border-radius: 22px;
+  background: linear-gradient(155deg, #f0f9ff 0%, #dbeafe 52%, #bfdbfe 100%);
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    0 5px 0 #93c5fd,
+    0 10px 0 #60a5fa,
+    0 15px 0 #3b82f6,
+    0 26px 36px rgba(30, 64, 135, 0.34),
+    inset 0 3px 4px rgba(255, 255, 255, 0.95);
+}
+html[data-theme="dark"] .sdk-3d-scene.skin-clay .sdk-3d-board {
+  background: linear-gradient(155deg, #253459 0%, #1a2644 60%, #121b33 100%);
+  border-color: rgba(148, 163, 184, 0.3);
+  box-shadow:
+    0 5px 0 #1e3a5f,
+    0 10px 0 #142744,
+    0 15px 0 #0a162b,
+    0 26px 36px rgba(2, 6, 23, 0.72),
+    inset 0 2px 3px rgba(148, 163, 184, 0.25);
+}
+.sdk-3d-scene.skin-clay:not(.angle-flat) .sudoku-grid {
+  border: none;
+  border-radius: 14px;
+  background: rgba(147, 197, 253, 0.42);
+  gap: 3px;
+  padding: 4px;
+  box-shadow: inset 0 3px 8px rgba(37, 99, 235, 0.16);
+}
+html[data-theme="dark"] .sdk-3d-scene.skin-clay:not(.angle-flat) .sudoku-grid {
+  background: rgba(15, 23, 42, 0.7);
+  box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.55);
+}
+.sdk-3d-scene.skin-clay:not(.angle-flat) .sdk-cell {
+  border-radius: 8px;
+}
+.sdk-3d-scene.skin-clay:not(.angle-flat) .sdk-cell.fixed {
+  background: linear-gradient(180deg, #ffffff 0%, #f1f5ff 100%);
+  color: #1e293b;
+  box-shadow:
+    inset 0 3px 2px rgba(255, 255, 255, 0.96),
+    inset 0 -3.5px 0 rgba(148, 163, 184, 0.34),
+    0 3px 5px rgba(30, 58, 138, 0.16);
+  transform: translateZ(4px);
+}
+.sdk-3d-scene.skin-clay:not(.angle-flat) .sdk-cell.fixed.box-alt {
+  background: linear-gradient(180deg, #fffbeb 0%, #fef0c7 100%);
+  color: #451a03;
+  box-shadow:
+    inset 0 3px 2px rgba(255, 255, 255, 0.92),
+    inset 0 -3.5px 0 rgba(217, 119, 6, 0.26),
+    0 3px 5px rgba(146, 64, 14, 0.15);
+}
+html[data-theme="dark"] .sdk-3d-scene.skin-clay:not(.angle-flat) .sdk-cell.fixed {
+  background: linear-gradient(180deg, #2a3c66 0%, #1d2b4d 100%);
+  color: #f8fafc;
+  box-shadow:
+    inset 0 2px 2px rgba(255, 255, 255, 0.18),
+    inset 0 -3.5px 0 rgba(2, 6, 23, 0.65),
+    0 3px 6px rgba(0, 0, 0, 0.45);
+}
+html[data-theme="dark"] .sdk-3d-scene.skin-clay:not(.angle-flat) .sdk-cell.fixed.box-alt {
+  background: linear-gradient(180deg, #334877 0%, #24355c 100%);
+  color: #fde68a;
+}
+.sdk-3d-scene.skin-clay:not(.angle-flat) .sdk-cell.empty-3d {
+  background: rgba(255, 255, 255, 0.62);
+  box-shadow:
+    inset 0 3px 6px rgba(37, 99, 235, 0.14),
+    inset 0 -1.5px 0 rgba(255, 255, 255, 0.85);
+}
+.sdk-3d-scene.skin-clay:not(.angle-flat) .sdk-cell.empty-3d.box-alt {
+  background: rgba(254, 243, 199, 0.65);
+}
+html[data-theme="dark"] .sdk-3d-scene.skin-clay:not(.angle-flat) .sdk-cell.empty-3d {
+  background: rgba(15, 23, 42, 0.72);
+  box-shadow: inset 0 3px 7px rgba(0, 0, 0, 0.6);
+}
+.sdk-3d-scene.skin-clay:not(.angle-flat) .sdk-cell.filled-3d {
+  background: linear-gradient(180deg, #e0f4ff 0%, #a5dcff 100%);
+  color: #075985;
+  box-shadow:
+    inset 0 3px 2px rgba(255, 255, 255, 0.95),
+    inset 0 -4px 0 rgba(2, 132, 199, 0.42),
+    0 5px 9px rgba(2, 132, 199, 0.28);
+  transform: translateZ(7px);
+}
+html[data-theme="dark"] .sdk-3d-scene.skin-clay:not(.angle-flat) .sdk-cell.filled-3d {
+  background: linear-gradient(180deg, #0ea5e9 0%, #0369a1 100%);
+  color: #ffffff;
+  box-shadow:
+    inset 0 2px 2px rgba(255, 255, 255, 0.4),
+    inset 0 -4px 0 rgba(7, 89, 133, 0.85),
+    0 5px 10px rgba(14, 165, 233, 0.35);
+}
+
+/* ==========================================================================
+   스킨 2: 프리미엄 원목 & 세라믹 데스크토이 디오라마 (skin-wood)
+   ========================================================================== */
+.sdk-3d-scene.skin-wood .sdk-3d-board {
+  padding: 8px;
+  border-radius: 19px;
+  background: linear-gradient(165deg, #d89b56 0%, #9b5d2a 55%, #754119 100%);
+  box-shadow:
+    0 5px 0 #8a4f20,
+    0 10px 0 #6b3b15,
+    0 15px 0 #4d290d,
+    0 26px 34px rgba(35, 55, 85, 0.38),
+    inset 0 2px 0 rgba(255, 236, 204, 0.65);
+}
+.sdk-3d-scene.skin-wood:not(.angle-flat) .sudoku-grid {
+  background: #7c4820;
+  gap: 2px;
+  padding: 3px;
+}
+.sdk-3d-scene.skin-wood:not(.angle-flat) .sdk-cell {
+  border-radius: 6px;
+}
+.sdk-3d-scene.skin-wood:not(.angle-flat) .sdk-cell.fixed {
+  background: linear-gradient(180deg, #fffdf8 0%, #f7ebd2 100%);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -3px 0 rgba(124, 72, 32, 0.28),
+    0 2px 4px rgba(72, 40, 12, 0.22);
+  transform: translateZ(4px);
+}
+.sdk-3d-scene.skin-wood:not(.angle-flat) .sdk-cell.fixed.box-alt {
+  background: linear-gradient(180deg, #fef5d4 0%, #f3df9e 100%);
+}
+.sdk-3d-scene.skin-wood:not(.angle-flat) .sdk-cell.empty-3d {
+  box-shadow:
+    inset 0 2px 5px rgba(92, 55, 22, 0.18),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.7);
+}
+.sdk-3d-scene.skin-wood:not(.angle-flat) .sdk-cell.filled-3d {
+  background: linear-gradient(180deg, #f0f9ff 0%, #d4ecff 100%);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -3.5px 0 rgba(27, 108, 229, 0.35),
+    0 4px 8px rgba(27, 108, 229, 0.24);
+  transform: translateZ(6px);
+}
+
+/* ==========================================================================
+   스킨 3: 사이버 프로스트 글래스 & 네온 림 라이트 (skin-neon)
+   ========================================================================== */
+.sdk-3d-scene.skin-neon .sdk-3d-board {
+  padding: 9px;
+  border-radius: 20px;
+  background: linear-gradient(155deg, #162447 0%, #0f172a 60%, #1e1b4b 100%);
+  border: 2px solid rgba(56, 189, 248, 0.65);
+  box-shadow:
+    0 5px 0 #1e3a8a,
+    0 10px 0 #172554,
+    0 15px 0 #090d1f,
+    0 24px 36px rgba(2, 6, 23, 0.68),
+    0 0 26px rgba(56, 189, 248, 0.38),
+    inset 0 1px 0 rgba(186, 230, 253, 0.5);
+}
+.sdk-3d-scene.skin-neon:not(.angle-flat) .sudoku-grid {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(15, 23, 42, 0.88);
+  gap: 2.5px;
+  padding: 3px;
+}
+.sdk-3d-scene.skin-neon:not(.angle-flat) .sdk-cell {
+  border-radius: 7px;
+}
+.sdk-3d-scene.skin-neon:not(.angle-flat) .sdk-cell.fixed {
+  background: linear-gradient(180deg, rgba(30, 41, 59, 0.96) 0%, rgba(15, 23, 42, 0.98) 100%);
+  color: #f8fafc;
+  box-shadow:
+    inset 0 1.5px 0 rgba(125, 211, 252, 0.35),
+    inset 0 -3px 0 rgba(2, 6, 23, 0.85),
+    0 2px 6px rgba(0, 0, 0, 0.5);
+  transform: translateZ(4px);
+}
+.sdk-3d-scene.skin-neon:not(.angle-flat) .sdk-cell.fixed.box-alt {
+  background: linear-gradient(180deg, rgba(49, 46, 129, 0.82) 0%, rgba(30, 27, 75, 0.94) 100%);
+  color: #e0e7ff;
+}
+.sdk-3d-scene.skin-neon:not(.angle-flat) .sdk-cell.empty-3d {
+  background: rgba(15, 23, 42, 0.65);
+  box-shadow: inset 0 2px 7px rgba(0, 0, 0, 0.72), inset 0 0 0 1px rgba(56, 189, 248, 0.16);
+}
+.sdk-3d-scene.skin-neon:not(.angle-flat) .sdk-cell.filled-3d {
+  background: linear-gradient(180deg, #0ea5e9 0%, #2563eb 100%);
+  color: #ffffff;
+  box-shadow:
+    inset 0 2px 2px rgba(255, 255, 255, 0.45),
+    inset 0 -3.5px 0 rgba(30, 58, 138, 0.85),
+    0 0 12px rgba(56, 189, 248, 0.55);
+  transform: translateZ(7px);
+}
+
+/* 공통 3D 그리드 배치 & 쫀득한 물리 인터랙션 */
+.sdk-3d-scene:not(.angle-flat) .sudoku-grid {
+  overflow: visible;
+  transform-style: preserve-3d;
+}
+.sdk-3d-scene:not(.angle-flat) .sdk-cell {
+  border-width: 0;
+  transform-style: preserve-3d;
+  transition: transform 0.16s cubic-bezier(.22, 1.4, .36, 1), box-shadow 0.16s ease, background 0.14s;
+}
+.sdk-3d-scene:not(.angle-flat) .sdk-cell.b-right {
+  margin-right: 3px;
+}
+.sdk-3d-scene:not(.angle-flat) .sdk-cell.b-bottom {
+  margin-bottom: 3px;
+}
+
+.sdk-3d-scene:not(.angle-flat) .sdk-cell.selected {
+  transform: translateZ(16px) scale(1.08) !important;
+  box-shadow:
+    inset 0 0 0 2.5px var(--cell-sel-ring),
+    0 12px 20px rgba(2, 132, 199, 0.42),
+    0 0 14px rgba(56, 189, 248, 0.55) !important;
+  z-index: 6;
+}
+.sdk-3d-scene:not(.angle-flat) .sdk-cell.pop-3d {
+  animation: sdkTilePop3d 0.42s cubic-bezier(.22, 1.5, .36, 1);
+}
+.sdk-3d-scene:not(.angle-flat) .sdk-cell.wave-3d {
+  animation: sdkWaveBloom3d 0.62s cubic-bezier(.22, 1.4, .36, 1) both;
+  animation-delay: calc(var(--wave-delay, 0) * 55ms);
+  z-index: 5;
+}
+.sdk-3d-scene:not(.angle-flat) .sdk-cell.hidden-penalty {
+  animation: sdkFlipHidden 0.42s ease;
+}
+
+.sdk-num-face {
+  display: inline-block;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+html[data-theme="dark"] .sdk-num-face,
+.sdk-3d-scene.skin-neon .sdk-num-face {
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.65);
+}
+
+/* 쫀득한 스쿼시 & 스트레치 3D 착지 물리 */
+@keyframes sdkTilePop3d {
+  0%   { transform: translateZ(30px) rotateX(-26deg) scale(1.22, 0.88); }
+  45%  { transform: translateZ(2px) rotateX(6deg) scale(0.92, 1.08); }
+  72%  { transform: translateZ(10px) rotateX(-3deg) scale(1.04, 0.98); }
+  100% { transform: translateZ(7px) rotateX(0deg) scale(1, 1); }
+}
+
+/* 행·열·3×3 완성 시 도미노 3D 웨이브 블룸 */
+@keyframes sdkWaveBloom3d {
+  0%   { transform: translateZ(6px) scale(1); filter: brightness(1); }
+  40%  {
+    transform: translateZ(24px) scale(1.13);
+    filter: brightness(1.18);
+    box-shadow: 0 0 18px rgba(250, 204, 21, 0.85), inset 0 0 0 2px #facc15;
+  }
+  100% { transform: translateZ(6px) scale(1); filter: brightness(1); }
+}
+
+@keyframes sdkFlipHidden {
+  0% { transform: rotateY(0deg); }
+  50% { transform: rotateY(90deg) translateZ(8px); }
+  100% { transform: rotateY(0deg); }
+}
+
+/* --- 🧊 3D 오목 입체 원목 바둑판 --- */
+.omok-3d-scene {
+  perspective: 960px;
+  perspective-origin: 50% 45%;
+  padding: 2px 2px 6px;
+}
+.omok-3d-scene.is-3d {
+  padding: 2px 4px 16px;
+}
+.omok-3d-scene .omok-board-frame {
+  transition: transform 0.3s cubic-bezier(.22, 1, .36, 1), box-shadow 0.3s ease;
+}
+.omok-3d-scene.is-3d .omok-board-frame {
+  transform: rotateX(11deg);
+  box-shadow:
+    0 4px 0 #7b4316,
+    0 8px 0 #5e310e,
+    0 12px 0 #422108,
+    0 20px 28px rgba(24, 42, 72, 0.34),
+    inset 0 2px 0 rgba(255, 232, 188, 0.65);
+}
+
+/* --- 🧊 3D 빙고 입체 플립 보드 --- */
+.bingo-3d-scene {
+  perspective: 900px;
+  perspective-origin: 50% 42%;
+  padding: 2px 0 4px;
+}
+.bingo-3d-scene.is-3d {
+  padding: 4px 4px 16px;
+}
+.bingo-board-slab {
+  padding: 7px;
+  border-radius: 16px;
+  background: linear-gradient(165deg, #e0f2fe 0%, #bae6fd 100%);
+  border: 2px solid #7dd3fc;
+  transition: transform 0.3s cubic-bezier(.22, 1, .36, 1), box-shadow 0.3s ease;
+}
+html[data-theme="dark"] .bingo-board-slab {
+  background: linear-gradient(165deg, #172554 0%, #0f172a 100%);
+  border-color: #38bdf8;
+}
+.bingo-3d-scene.is-3d .bingo-board-slab {
+  transform: rotateX(12deg);
+  box-shadow:
+    0 4px 0 #38bdf8,
+    0 8px 0 #0284c7,
+    0 12px 0 #075985,
+    0 20px 26px rgba(14, 74, 128, 0.3);
+}
+html[data-theme="dark"] .bingo-3d-scene.is-3d .bingo-board-slab {
+  box-shadow:
+    0 4px 0 #1e40af,
+    0 8px 0 #172554,
+    0 12px 0 #090f24,
+    0 20px 28px rgba(0, 0, 0, 0.65);
+}
+
+.bingo-cell.bingo-line-win {
+  background: linear-gradient(180deg, #fde047 0%, #f59e0b 100%) !important;
+  border-color: #b45309 !important;
+  color: #451a03 !important;
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.65), inset 0 2px 0 rgba(255, 255, 255, 0.75) !important;
+}
+.bingo-cell.bingo-flip-pop {
+  animation: bingoFlip3d 0.45s cubic-bezier(.22, 1.4, .36, 1);
+}
+@keyframes bingoFlip3d {
+  0% { transform: rotateY(0deg) scale(1); }
+  50% { transform: rotateY(180deg) scale(1.12); }
+  100% { transform: rotateY(360deg) scale(0.96); }
+}

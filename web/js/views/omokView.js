@@ -3,9 +3,15 @@
  * - 부분 DOM 갱신(syncOmokRoomUI)으로 착수·미리보기 시 화면 위아래 흔들림 0px!
  * - 뷰포트 높이 연동 원목 바둑판으로 바둑판과 착수 스위치가 하나의 창에 고정 표시!
  */
-import { api, buildInviteLink, connectRoomWS, esc, shareOrCopyLink } from "../api.js?v=20";
-import { localOmok } from "../localEngine.js?v=20";
-import { launchConfetti, sfx } from "../sound.js?v=20";
+import { api, buildInviteLink, connectRoomWS, esc, shareOrCopyLink } from "../api.js?v=25";
+import { localOmok, OMOK_MISSION_STAGES, omokMissionStore } from "../localEngine.js?v=25";
+import { launchConfetti, sfx } from "../sound.js?v=25";
+
+const OMOK_GRADE_META = [
+  { key: "초급", cls: "g-beginner", label: "🌱 초급 (1~30)", chapters: [1, 2, 3] },
+  { key: "중급", cls: "g-inter", label: "⚡ 중급 (31~70)", chapters: [4, 5, 6, 7] },
+  { key: "상급", cls: "g-adv", label: "🔥 상급 (71~100)", chapters: [8, 9, 10] },
+];
 
 const AI_META = [
   { key: "easy", ico: "🟢", name: "쉬움 AI", desc: "입문자용 · 편하게 대국" },
@@ -116,60 +122,201 @@ export function renderOmokView(root, ctx) {
   `;
 
   if (sub === "ai") {
+    const aiMode = st.aiMode || "mission"; // mission | free
+    const prog = omokMissionStore.load();
+    const totalStars = Object.values(prog.stars || {}).reduce((acc, v) => acc + Number(v || 0), 0);
+    if (!st.missionStage || st.missionStage > prog.unlocked) {
+      st.missionStage = prog.unlocked;
+    }
+    const selStage = OMOK_MISSION_STAGES.find((s) => s.stage === st.missionStage) || OMOK_MISSION_STAGES[0];
+    if (!st.missionChapter) {
+      st.missionChapter = Math.ceil(selStage.stage / 10);
+    }
+    const viewChapter = Math.max(1, Math.min(10, Number(st.missionChapter || 1)));
+    const activeGrade = viewChapter <= 3 ? "초급" : viewChapter <= 7 ? "중급" : "상급";
+    const activeGradeMeta = OMOK_GRADE_META.find((g) => g.key === activeGrade) || OMOK_GRADE_META[0];
+    const chapterStages = OMOK_MISSION_STAGES.slice((viewChapter - 1) * 10, viewChapter * 10);
+    const renderStars = (c) => "⭐".repeat(c) + "☆".repeat(Math.max(0, 3 - c));
+
     body.innerHTML = `
       <div class="card">
         <div class="card-head">
-          <h3 class="card-title">${theme.blackIco}${theme.whiteIco} 15×15 동물 오목 — AI 대국</h3>
+          <h3 class="card-title">${theme.blackIco}${theme.whiteIco} 3D 동물 오목 — AI 도전</h3>
           <span class="badge b-amber">랭킹 연동</span>
         </div>
-        <p class="muted small" style="margin-top:0;">귀여운 동물 캐릭터 바둑알로 AI와 대결하세요! 렌주룰에서는 선공 금수(3·3/4·4/장목) 위치가 ✕로 표시됩니다.</p>
+
+        <div class="mode-switch-row">
+          <button class="mode-switch-btn ${aiMode === "mission" ? "active" : ""}" data-omokmode="mission">🎯 단계 미션 (1~100단계)</button>
+          <button class="mode-switch-btn ${aiMode === "free" ? "active" : ""}" data-omokmode="free">🎛️ 자유 대국</button>
+        </div>
 
         ${renderAnimalPicker()}
 
-        <label class="label">AI 난이도 선택</label>
-        <div class="grid-3" style="margin-bottom:10px;">
-          ${AI_META.map(
-            (m) => `
-            <button class="lucky-tile ${aiLevel === m.key ? "tile-active" : ""}" data-ailevel="${m.key}" style="padding:9px 7px;">
-              <div class="t-ico" style="font-size:19px;">${m.ico}</div>
-              <div class="t-name" style="font-size:13px;">${m.name}</div>
-              <div class="t-desc">${m.desc}</div>
-            </button>`
-          ).join("")}
-        </div>
+        ${
+          aiMode === "mission"
+            ? `
+          <div class="mission-summary-bar">
+            <div>
+              <div style="font-weight:900; font-size:13px;">🏆 오목 미션 진행도 (초급→중급→상급)</div>
+              <div class="small muted">1단계부터 100단계까지 점점 강한 AI가 등장합니다!</div>
+            </div>
+            <div style="text-align:right;">
+              <span class="badge b-cyan">${prog.unlocked} / 100단계</span>
+              <span class="badge b-amber">⭐ ${totalStars}/300</span>
+            </div>
+          </div>
+          <div class="mission-progress-track">
+            <div class="mission-progress-fill" style="width:${Math.round((Object.keys(prog.stars || {}).length / OMOK_MISSION_STAGES.length) * 100)}%;"></div>
+          </div>
 
-        <label class="label">오목 규칙 선택</label>
-        <div class="grid-2" style="margin-bottom:10px;">
-          ${RULE_META.map(
-            (r) => `
-            <button class="lucky-tile ${rule === r.key ? "tile-active" : ""}" data-orule="${r.key}" style="padding:9px;">
-              <div class="t-ico" style="font-size:19px;">${r.ico}</div>
-              <div class="t-name">${r.name}</div>
-              <div class="t-desc">${r.desc}</div>
-            </button>`
-          ).join("")}
-        </div>
+          <div class="mission-focus-card">
+            <div class="row" style="gap:6px;">
+              <span class="badge b-purple">STAGE ${selStage.stage}</span>
+              <span class="badge b-cyan">${selStage.grade} · 챕터 ${selStage.chapter}</span>
+              ${selStage.isBoss ? `<span class="badge b-red">👑 관문 보스</span>` : ""}
+              <span class="badge ${selStage.rule === "renju" ? "b-amber" : "b-green"}">${selStage.rule === "renju" ? "렌주룰" : "자유룰"}</span>
+              <span class="badge b-pink">${selStage.playerStone === 1 ? "내 선공(흑)" : "내 후공(백)"}</span>
+            </div>
+            <div style="font-weight:900; font-size:16px; margin-top:6px;">${selStage.ico} ${selStage.stage}단계: ${esc(selStage.title)}</div>
+            <div class="small muted" style="margin-top:3px;">🎯 미션: ${esc(selStage.goal)} (무르기 없이 승리 시 ⭐⭐⭐)</div>
+            <button class="btn btn-green btn-lg btn-block" id="btnStartOmokMission" style="margin-top:10px;">
+              🧊 [${selStage.stage}단계 ${esc(selStage.title)}] 3D 오목 도전!
+            </button>
+          </div>
 
-        <label class="label">내 캐릭터 (선공 / 후공)</label>
-        <div class="grid-2" style="margin-bottom:12px;">
-          <button class="lucky-tile ${myStone === 1 ? "tile-active" : ""}" data-ostone="1" style="padding:9px;">
-            <div class="t-ico" style="font-size:20px;">${theme.blackIco}</div>
-            <div class="t-name">${theme.blackName} (선공)</div>
-            <div class="t-desc">먼저 첫 수를 둡니다</div>
+          <label class="label">📍 100단계 코스 탐색 (초급 1~30 · 중급 31~70 · 상급 71~100)</label>
+          <div class="grade-tabs">
+            ${OMOK_GRADE_META.map(
+              (gm) => `<button class="grade-tab ${gm.cls} ${activeGrade === gm.key ? "active" : ""}" data-omokgrade="${gm.key}">${gm.label}</button>`
+            ).join("")}
+          </div>
+          <div class="chapter-pills">
+            ${activeGradeMeta.chapters
+              .map((chNo) => {
+                const startNo = (chNo - 1) * 10 + 1;
+                const endNo = chNo * 10;
+                const isLockedCh = startNo > prog.unlocked;
+                return `<button class="chapter-pill ${viewChapter === chNo ? "active" : ""} ${isLockedCh ? "ch-locked" : ""}" data-omokch="${chNo}">${isLockedCh ? "🔒 " : ""}${startNo}~${endNo}</button>`;
+              })
+              .join("")}
+            <button class="chapter-pill ch-jump" id="btnOmokJumpCur">📍 내 단계(${prog.unlocked})</button>
+          </div>
+          <div class="stage-grid">
+            ${chapterStages.map((sm) => {
+              const isUnlocked = sm.stage <= prog.unlocked;
+              const stStars = Number(prog.stars[sm.stage] || 0);
+              const isSelected = sm.stage === selStage.stage;
+              const isFrontier = sm.stage === prog.unlocked && !stStars;
+              return `
+                <button class="stage-tile ${isSelected ? "selected" : ""} ${isUnlocked ? "unlocked" : "locked"} ${stStars > 0 ? "cleared" : ""} ${isFrontier ? "frontier" : ""} ${sm.isBoss ? "is-boss" : ""}" data-omokstage="${sm.stage}">
+                  <div class="st-num">${isUnlocked ? `${sm.isBoss ? "👑" : ""}${sm.stage}단계` : "🔒"}</div>
+                  <div class="st-ico">${isUnlocked ? sm.ico : `${sm.stage}단계`}</div>
+                  <div class="st-stars">${isUnlocked ? (stStars > 0 ? renderStars(stStars) : sm.grade) : "잠김"}</div>
+                </button>`;
+            }).join("")}
+          </div>
+          `
+            : `
+          <p class="muted small" style="margin-top:0;">원하는 난이도와 규칙, 선공/후공을 자유롭게 골라 AI와 대국하세요.</p>
+
+          <label class="label">AI 난이도 선택</label>
+          <div class="grid-3" style="margin-bottom:10px;">
+            ${AI_META.map(
+              (m) => `
+              <button class="lucky-tile ${aiLevel === m.key ? "tile-active" : ""}" data-ailevel="${m.key}" style="padding:9px 7px;">
+                <div class="t-ico" style="font-size:19px;">${m.ico}</div>
+                <div class="t-name" style="font-size:13px;">${m.name}</div>
+                <div class="t-desc">${m.desc}</div>
+              </button>`
+            ).join("")}
+          </div>
+
+          <label class="label">오목 규칙 선택</label>
+          <div class="grid-2" style="margin-bottom:10px;">
+            ${RULE_META.map(
+              (r) => `
+              <button class="lucky-tile ${rule === r.key ? "tile-active" : ""}" data-orule="${r.key}" style="padding:9px;">
+                <div class="t-ico" style="font-size:19px;">${r.ico}</div>
+                <div class="t-name">${r.name}</div>
+                <div class="t-desc">${r.desc}</div>
+              </button>`
+            ).join("")}
+          </div>
+
+          <label class="label">내 캐릭터 (선공 / 후공)</label>
+          <div class="grid-2" style="margin-bottom:12px;">
+            <button class="lucky-tile ${myStone === 1 ? "tile-active" : ""}" data-ostone="1" style="padding:9px;">
+              <div class="t-ico" style="font-size:20px;">${theme.blackIco}</div>
+              <div class="t-name">${theme.blackName} (선공)</div>
+              <div class="t-desc">먼저 첫 수를 둡니다</div>
+            </button>
+            <button class="lucky-tile ${myStone === 2 ? "tile-active-pink" : ""}" data-ostone="2" style="padding:9px;">
+              <div class="t-ico" style="font-size:20px;">${theme.whiteIco}</div>
+              <div class="t-name">${theme.whiteName} (후공)</div>
+              <div class="t-desc">AI가 천원에 먼저 둡니다</div>
+            </button>
+          </div>
+
+          <button class="btn btn-green btn-lg btn-block" id="btnStartOmokAi">
+            ▶ [${AI_META.find((x) => x.key === aiLevel)?.name || "보통 AI"}] 3D 동물 오목 시작!
           </button>
-          <button class="lucky-tile ${myStone === 2 ? "tile-active-pink" : ""}" data-ostone="2" style="padding:9px;">
-            <div class="t-ico" style="font-size:20px;">${theme.whiteIco}</div>
-            <div class="t-name">${theme.whiteName} (후공)</div>
-            <div class="t-desc">AI가 천원에 먼저 둡니다</div>
-          </button>
-        </div>
-
-        <button class="btn btn-green btn-lg btn-block" id="btnStartOmokAi">
-          ▶ [${AI_META.find((x) => x.key === aiLevel)?.name || "보통 AI"}] 동물 오목 시작!
-        </button>
+          `
+        }
       </div>
     `;
 
+    body.querySelectorAll("[data-omokmode]").forEach((b) =>
+      b.addEventListener("click", () => {
+        st.aiMode = b.dataset.omokmode;
+        sfx.playClick();
+        renderOmokView(root, ctx);
+      })
+    );
+    body.querySelectorAll("[data-omokgrade]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const gm = OMOK_GRADE_META.find((g) => g.key === b.dataset.omokgrade);
+        if (!gm) return;
+        st.missionChapter = gm.chapters[0];
+        sfx.playClick();
+        renderOmokView(root, ctx);
+      })
+    );
+    body.querySelectorAll("[data-omokch]").forEach((b) =>
+      b.addEventListener("click", () => {
+        st.missionChapter = Number(b.dataset.omokch);
+        sfx.playClick();
+        renderOmokView(root, ctx);
+      })
+    );
+    body.querySelector("#btnOmokJumpCur")?.addEventListener("click", () => {
+      st.missionStage = prog.unlocked;
+      st.missionChapter = Math.ceil(prog.unlocked / 10);
+      sfx.playClick();
+      renderOmokView(root, ctx);
+    });
+    body.querySelectorAll("[data-omokstage]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const sNo = Number(b.dataset.omokstage);
+        if (sNo > prog.unlocked) {
+          sfx.playError();
+          ctx.toast(`🔒 ${sNo - 1}단계에서 승리하면 ${sNo}단계가 열립니다!`, "err");
+          return;
+        }
+        st.missionStage = sNo;
+        st.missionChapter = Math.ceil(sNo / 10);
+        sfx.playClick();
+        renderOmokView(root, ctx);
+      })
+    );
+    body.querySelector("#btnStartOmokMission")?.addEventListener("click", () => {
+      try {
+        const rm = localOmok.startMission(ctx.user, selStage.stage);
+        sfx.playDraw();
+        enterOmokRoom(rm, root, ctx);
+      } catch (e) {
+        ctx.toast(e.message, "err");
+      }
+    });
     body.querySelectorAll("[data-oanimal]").forEach((b) =>
       b.addEventListener("click", () => {
         setAnimalTheme(st, b.dataset.oanimal);
@@ -198,9 +345,8 @@ export function renderOmokView(root, ctx) {
         renderOmokView(root, ctx);
       })
     );
-    body.querySelector("#btnStartOmokAi").addEventListener("click", () => {
+    body.querySelector("#btnStartOmokAi")?.addEventListener("click", () => {
       try {
-        // 0ms 브라우저 로컬 AI 엔진으로 즉시 대국 시작 (외부 망에서도 지연 0!)
         const rm = localOmok.startAi(ctx.user, st.aiLevel || "medium", st.rule || "renju", st.playerStone || 1);
         sfx.playDraw();
         enterOmokRoom(rm, root, ctx);
@@ -382,6 +528,8 @@ function renderOmokRoom(root, ctx) {
     return;
   }
 
+  const is3d = st.view3d !== false;
+
   root.innerHTML = `
     <div class="card omok-stage-card" data-omok-room="${esc(r.room_code)}">
       <div class="card-head omok-head-compact">
@@ -390,9 +538,10 @@ function renderOmokRoom(root, ctx) {
           <div class="small muted" id="omokMoveMeta"></div>
         </div>
         <div class="row" style="gap:5px; flex-shrink:0;">
+          <button class="btn btn-sm ${is3d ? "btn-cyan" : ""}" id="btnOmok3dToggle" title="3D 입체 보드 전환">${is3d ? "🧊 3D" : "📐 2D"}</button>
           <button class="btn btn-sm" id="btnCycleAnimal" title="동물 바둑알 캐릭터 변경">🐾</button>
           ${r.mode === "pvp" ? `<button class="btn btn-cyan btn-sm" id="btnCopyOmokInv">🔗 초대</button>` : ""}
-          <button class="btn btn-sm" id="btnLeaveOmok">← 처음으로</button>
+          <button class="btn btn-sm" id="btnLeaveOmok">← 단계 목록</button>
         </div>
       </div>
 
@@ -414,9 +563,11 @@ function renderOmokRoom(root, ctx) {
       <!-- 고정 1줄 턴 / 상태 배너 (높이 변동 0px!) -->
       <div class="turn-banner omok-turn-fixed" id="omokTurnBanner"></div>
 
-      <!-- 15x15 원목 오목판 (뷰포트 높이 자동 맞춤) -->
-      <div class="omok-board-frame">
-        <canvas id="omokCanvas" class="omok-canvas"></canvas>
+      <!-- 15x15 3D 입체 원목 오목판 (뷰포트 높이 자동 맞춤) -->
+      <div class="omok-3d-scene ${is3d ? "is-3d" : ""}" id="omok3dScene">
+        <div class="omok-board-frame">
+          <canvas id="omokCanvas" class="omok-canvas"></canvas>
+        </div>
       </div>
 
       <!-- 하단 고정 컨트롤 & 착수 스위치 (바둑판과 한 화면에 함께 표시) -->
@@ -438,8 +589,9 @@ function renderOmokRoom(root, ctx) {
 
         <div id="omokFinishActions" class="hidden">
           <div class="row" style="gap:6px;">
-            <button class="btn btn-green" style="flex:1;" id="btnRestartOmokWin"></button>
-            <button class="btn" id="btnDoneOmokHome">← 처음으로</button>
+            <button class="btn btn-green hidden" style="flex:1;" id="btnNextOmokStage"></button>
+            <button class="btn btn-cyan" style="flex:1;" id="btnRestartOmokWin"></button>
+            <button class="btn" id="btnDoneOmokHome">← 단계 목록</button>
           </div>
         </div>
       </div>
@@ -447,6 +599,18 @@ function renderOmokRoom(root, ctx) {
   `;
 
   const canvas = root.querySelector("#omokCanvas");
+
+  root.querySelector("#btnOmok3dToggle").addEventListener("click", () => {
+    st.view3d = st.view3d === false ? true : false;
+    sfx.playClick();
+    const sc = root.querySelector("#omok3dScene");
+    const btn = root.querySelector("#btnOmok3dToggle");
+    if (sc) sc.classList.toggle("is-3d", st.view3d);
+    if (btn) {
+      btn.textContent = st.view3d ? "🧊 3D" : "📐 2D";
+      btn.classList.toggle("btn-cyan", st.view3d);
+    }
+  });
 
   root.querySelector("#btnCycleAnimal").addEventListener("click", () => {
     const cur = getAnimalTheme(st);
@@ -462,16 +626,24 @@ function renderOmokRoom(root, ctx) {
     if (!doneRm?.is_local || doneRm.status !== "finished") return;
     const won = doneRm.winner_stone === doneRm.my_stone;
     const draw = doneRm.winner_stone === 3;
-    const bonus = won ? ({ easy: 10, medium: 25, hard: 50 }[doneRm.ai_level] || 20) : 0;
+    const stageBonus = doneRm.mission_stage && won ? doneRm.mission_stage.stage * 15 : 0;
+    const bonus = won ? ({ easy: 10, medium: 25, hard: 50 }[doneRm.ai_level] || 20) + stageBonus : 0;
     api
       .recordLocalResult({
         game_category: "omok",
-        sub_mode: `ai:${doneRm.ai_level}`,
+        sub_mode: doneRm.mission_stage ? `mission:s${doneRm.mission_stage.stage}` : `ai:${doneRm.ai_level}`,
         won,
         completed: true,
         score: (won ? 50 : draw ? 20 : 10) + bonus,
-        activity_points: won ? 25 : draw ? 12 : 8,
-        meta: { rule: doneRm.rule, ai_level: doneRm.ai_level, moves: doneRm.move_count, draw },
+        activity_points: won ? 30 : draw ? 12 : 8,
+        meta: {
+          rule: doneRm.rule,
+          ai_level: doneRm.ai_level,
+          mission_stage: doneRm.mission_stage?.stage || null,
+          mission_stars: doneRm.mission_result?.stars || null,
+          moves: doneRm.move_count,
+          draw,
+        },
       })
       .catch(() => {});
   };
@@ -513,6 +685,17 @@ function renderOmokRoom(root, ctx) {
   };
   root.querySelector("#btnRestartOmokWin").addEventListener("click", doRestart);
   root.querySelector("#btnRestartOmokMid")?.addEventListener("click", doRestart);
+  root.querySelector("#btnNextOmokStage")?.addEventListener("click", () => {
+    const nextNo = st.room?.mission_result?.nextStage;
+    if (!nextNo) return;
+    if (st.room?.is_local) localOmok.leave(st.room.room_code);
+    st.missionStage = nextNo;
+    st.missionChapter = Math.ceil(nextNo / 10);
+    const nextRm = localOmok.startMission(ctx.user, nextNo);
+    st.pending = null;
+    sfx.playDraw();
+    enterOmokRoom(nextRm, root, ctx);
+  });
 
   root.querySelector("#btnUndoOmok")?.addEventListener("click", async () => {
     if (st.busy) return;
@@ -572,7 +755,13 @@ function renderOmokRoom(root, ctx) {
             sfx.playFanfare();
             launchConfetti();
           }, 180);
-          ctx.toast("🏆 오목 승리! 5목을 완성했습니다!", "ok");
+          if (updated.mission_result?.newlyUnlocked) {
+            ctx.toast(`🏆 ${updated.mission_stage.stage}단계 클리어! 🔓 ${updated.mission_result.nextStage}단계 해금!`, "ok");
+          } else if (updated.mission_stage) {
+            ctx.toast(`🏆 ${updated.mission_stage.stage}단계 미션 승리! (${"⭐".repeat(updated.mission_result?.stars || 1)})`, "ok");
+          } else {
+            ctx.toast("🏆 오목 승리! 5목을 완성했습니다!", "ok");
+          }
         } else if (updated.winner_stone === 3) {
           ctx.toast("무승부입니다!");
         } else {
@@ -598,14 +787,23 @@ function renderOmokRoom(root, ctx) {
   canvas.addEventListener("click", (ev) => {
     const curRoom = st.room;
     if (!curRoom || curRoom.status !== "playing" || !curRoom.is_my_turn || st.busy) return;
-    const rect = canvas.getBoundingClientRect();
-    const x = ev.clientX - rect.left;
-    const y = ev.clientY - rect.top;
-    const size = rect.width;
-    const pad = size * 0.055;
-    const cell = (size - pad * 2) / 14;
-    const col = Math.round((x - pad) / cell);
-    const row = Math.round((y - pad) / cell);
+    const cw = canvas.clientWidth || canvas.getBoundingClientRect().width || 300;
+    const ch = canvas.clientHeight || canvas.getBoundingClientRect().height || 300;
+    let x, y;
+    if (typeof ev.offsetX === "number" && typeof ev.offsetY === "number") {
+      x = ev.offsetX;
+      y = ev.offsetY;
+    } else {
+      const rect = canvas.getBoundingClientRect();
+      x = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * cw;
+      y = ((ev.clientY - rect.top) / Math.max(1, rect.height)) * ch;
+    }
+    const padX = cw * 0.06;
+    const padY = ch * 0.06;
+    const cellX = (cw - padX * 2) / 14;
+    const cellY = (ch - padY * 2) / 14;
+    const col = Math.round((x - padX) / cellX);
+    const row = Math.round((y - padY) / cellY);
     if (row < 0 || row >= 15 || col < 0 || col >= 15) return;
     if (curRoom.board[row][col] !== 0) return;
 
@@ -732,7 +930,18 @@ function syncOmokRoomUI(root, ctx) {
 
   const winRestartBtn = card.querySelector("#btnRestartOmokWin");
   if (winRestartBtn) {
-    winRestartBtn.textContent = r.mode === "pvp" ? "🔄 선공/후공 교대 재대국" : "🔄 다시 대국하기";
+    winRestartBtn.textContent = r.mode === "pvp" ? "🔄 선공/후공 교대 재대국" : "🔄 다시 도전";
+  }
+
+  const nextStageBtn = card.querySelector("#btnNextOmokStage");
+  if (nextStageBtn) {
+    const mRes = r.mission_result;
+    if (isFinished && mRes && mRes.nextStage) {
+      nextStageBtn.classList.remove("hidden");
+      nextStageBtn.textContent = `▶ ${mRes.nextStage}단계 도전! (${"⭐".repeat(mRes.stars)})`;
+    } else {
+      nextStageBtn.classList.add("hidden");
+    }
   }
 
   drawOmokBoard(card.querySelector("#omokCanvas"), r, st.pending, theme.key);

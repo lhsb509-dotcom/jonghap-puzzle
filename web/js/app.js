@@ -3,21 +3,21 @@
  * - 공통 프로필/회원가입/로그인/초대 링크 게스트 자동 입장
  * - 5대 메인 탭 라우팅 (SUDOKU / BINGO / LUCKY / FRIENDS / RANKING)
  */
-import { api, copyTextReliable, esc, getToken, onAuthRefresh, setPublicOrigin, setToken, shareOrCopyLink } from "./api.js?v=20";
-import { sfx } from "./sound.js?v=20";
-import { enterSudokuRoom, renderSudokuView } from "./views/sudokuView.js?v=20";
-import { enterOmokRoom, renderOmokView } from "./views/omokView.js?v=20";
-import { enterBingoRoom, renderBingoView } from "./views/bingoView.js?v=20";
-import { enterLuckyRoom, renderLuckyView } from "./views/luckyView.js?v=20";
-import { renderFriendsView } from "./views/friendsView.js?v=20";
-import { renderRankingView } from "./views/rankingView.js?v=20";
+import { api, copyTextReliable, esc, getToken, onAuthRefresh, setPublicOrigin, setToken, shareOrCopyLink } from "./api.js?v=25";
+import { sfx } from "./sound.js?v=25";
+import { enterSudokuRoom, renderSudokuView } from "./views/sudokuView.js?v=25";
+import { enterOmokRoom, renderOmokView } from "./views/omokView.js?v=25";
+import { enterBingoRoom, renderBingoView } from "./views/bingoView.js?v=25";
+import { enterLuckyRoom, renderLuckyView } from "./views/luckyView.js?v=25";
+import { renderFriendsView } from "./views/friendsView.js?v=25";
+import { renderRankingView } from "./views/rankingView.js?v=25";
 
 const state = {
   tab: "sudoku",
   user: null,
-  sudoku: { sub: "solo", diff: "medium", session: null, selectedCell: null, elapsed: 0, timer: null, room: null, wsClose: null },
-  omok: { sub: "ai", aiLevel: "medium", rule: "renju", playerStone: 1, room: null, wsClose: null, pending: null, confirmTap: true },
-  bingo: { sub: "lobby", room: null, wsClose: null, autoTimer: null, lastDrawn: null },
+  sudoku: { sub: "solo", soloMode: "mission", missionStage: 1, angle3d: "classic", diff: "medium", session: null, selectedCell: null, elapsed: 0, timer: null, room: null, wsClose: null },
+  omok: { sub: "ai", aiMode: "mission", missionStage: 1, view3d: true, aiLevel: "medium", rule: "renju", playerStone: 1, room: null, wsClose: null, pending: null, confirmTap: true },
+  bingo: { sub: "solo", view3d: true, selectedBoardSize: 5, soloMode: "3line", soloBotCount: 1, soloAiLevel: "medium", room: null, wsClose: null, autoTimer: null, aiTurnTimer: null, lastDrawn: null },
   lucky: { room: null, wsClose: null, bombTimer: null, showCustomBuilder: false },
   ranking: { category: "overall", scope: "all", period: "all" },
 };

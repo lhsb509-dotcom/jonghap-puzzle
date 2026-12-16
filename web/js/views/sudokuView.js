@@ -3,9 +3,9 @@
  *    - 유일해 퍼즐 검증 + 1~3회 실수 경고, 4회 실수부터 기존 숫자 1개 20초 가림 페널티
  *    - 실시간 게임 타이머(MM:SS) 및 난이도별 최단 시간/기록 저장
  */
-import { api, buildInviteLink, connectRoomWS, esc, shareOrCopyLink } from "../api.js?v=20";
-import { localSudoku } from "../localEngine.js?v=20";
-import { launchConfetti, sfx } from "../sound.js?v=20";
+import { api, buildInviteLink, connectRoomWS, esc, shareOrCopyLink } from "../api.js?v=25";
+import { localSudoku, SUDOKU_MISSION_STAGES, sudokuMissionStore } from "../localEngine.js?v=25";
+import { launchConfetti, sfx } from "../sound.js?v=25";
 
 const DIFF_LABEL = { easy: "쉬움", medium: "보통", hard: "어려움", expert: "전문가" };
 const ITEM_META = [
@@ -202,6 +202,129 @@ function announceRewards(res, ctx) {
   }
 }
 
+const SDK_3D_ANGLES = [
+  { key: "classic", label: "🧊 3D 입체" },
+  { key: "deep", label: "🏔️ 깊은 3D" },
+  { key: "isoL", label: "↙ 좌측 3D" },
+  { key: "isoR", label: "↘ 우측 3D" },
+  { key: "flat", label: "📐 평면" },
+];
+
+const SDK_3D_SKINS = [
+  { key: "clay", label: "🍬 클레이 3D" },
+  { key: "wood", label: "🪵 우드 디오라마" },
+  { key: "neon", label: "💎 네온 글래스" },
+];
+
+const SDK_GRADE_META = [
+  { key: "초급", cls: "g-beginner", label: "🌱 초급 (1~30)", chapters: [1, 2, 3] },
+  { key: "중급", cls: "g-inter", label: "⚡ 중급 (31~70)", chapters: [4, 5, 6, 7] },
+  { key: "상급", cls: "g-adv", label: "🔥 상급 (71~100)", chapters: [8, 9, 10] },
+];
+
+function tryVibrate(pattern) {
+  try {
+    if (navigator && typeof navigator.vibrate === "function") navigator.vibrate(pattern);
+  } catch (_) {}
+}
+
+function getSdkSkin(st) {
+  if (!st.skin3d) {
+    try {
+      st.skin3d = localStorage.getItem("sgame_sdk_skin3d") || "clay";
+    } catch (_) {
+      st.skin3d = "clay";
+    }
+  }
+  return st.skin3d;
+}
+
+function render3dAngleBar(angle, skin = "clay") {
+  const cur = angle || "classic";
+  const curSkin = skin || "clay";
+  return `
+    <div class="sdk-3d-controls">
+      <div class="sdk-3d-bar" role="group" aria-label="3D 재질 스킨 선택">
+        ${SDK_3D_SKINS.map(
+          (sk) => `<button class="sdk-3d-btn skin-btn ${curSkin === sk.key ? "active" : ""}" data-skin3d="${sk.key}">${sk.label}</button>`
+        ).join("")}
+      </div>
+      <div class="sdk-3d-bar" role="group" aria-label="3D 시점 선택">
+        ${SDK_3D_ANGLES.map(
+          (a) => `<button class="sdk-3d-btn ${cur === a.key ? "active" : ""}" data-angle3d="${a.key}">${a.label}</button>`
+        ).join("")}
+      </div>
+    </div>
+  `;
+}
+
+function renderStars(count = 0, max = 3) {
+  let out = "";
+  for (let i = 1; i <= max; i++) out += i <= count ? "⭐" : "☆";
+  return out;
+}
+
+function bind3dControls(container, st) {
+  const syncSceneClass = () => {
+    const scene = container.querySelector(".sdk-3d-scene");
+    if (!scene) return;
+    scene.className = `sdk-3d-scene angle-${st.angle3d || "classic"} skin-${getSdkSkin(st)}`;
+    const board = scene.querySelector(".sdk-3d-board");
+    if (board) {
+      board.style.removeProperty("--tilt-x");
+      board.style.removeProperty("--tilt-y");
+    }
+  };
+
+  container.querySelectorAll("[data-angle3d]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      st.angle3d = btn.dataset.angle3d;
+      sfx.playClick();
+      tryVibrate(10);
+      container.querySelectorAll("[data-angle3d]").forEach((b) =>
+        b.classList.toggle("active", b.dataset.angle3d === st.angle3d)
+      );
+      syncSceneClass();
+    });
+  });
+
+  container.querySelectorAll("[data-skin3d]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      st.skin3d = btn.dataset.skin3d;
+      try { localStorage.setItem("sgame_sdk_skin3d", st.skin3d); } catch (_) {}
+      sfx.playClick();
+      tryVibrate(12);
+      container.querySelectorAll("[data-skin3d]").forEach((b) =>
+        b.classList.toggle("active", b.dataset.skin3d === st.skin3d)
+      );
+      syncSceneClass();
+    });
+  });
+
+  const scene = container.querySelector(".sdk-3d-scene");
+  const board = scene?.querySelector(".sdk-3d-board");
+  if (scene && board) {
+    scene.addEventListener("pointermove", (ev) => {
+      if (ev.pointerType !== "mouse" || (st.angle3d || "classic") === "flat") return;
+      const rect = scene.getBoundingClientRect();
+      const px = (ev.clientX - rect.left) / Math.max(1, rect.width);
+      const py = (ev.clientY - rect.top) / Math.max(1, rect.height);
+      const nx = px - 0.5;
+      const ny = py - 0.5;
+      board.style.setProperty("--tilt-x", `${(-ny * 6.5).toFixed(2)}deg`);
+      board.style.setProperty("--tilt-y", `${(nx * 7.5).toFixed(2)}deg`);
+      board.style.setProperty("--light-x", `${(px * 100).toFixed(1)}%`);
+      board.style.setProperty("--light-y", `${(py * 100).toFixed(1)}%`);
+    });
+    scene.addEventListener("pointerleave", () => {
+      board.style.setProperty("--tilt-x", "0deg");
+      board.style.setProperty("--tilt-y", "0deg");
+      board.style.setProperty("--light-x", "30%");
+      board.style.setProperty("--light-y", "20%");
+    });
+  }
+}
+
 export function renderSudokuView(root, ctx) {
   const st = ctx.state.sudoku;
   const sub = st.sub || "solo";
@@ -366,9 +489,27 @@ export function renderSudokuView(root, ctx) {
     return;
   }
 
-  // --- 혼자 하기 / 데일리 챌린지 ---
+  // --- 혼자 하기 (20단계 개인 미션 / 자유 연습) / 데일리 챌린지 ---
   if (sub === "solo" || sub === "daily") {
     const sess = st.session;
+    const soloMode = st.soloMode || "mission"; // mission | free
+    const missionProg = sudokuMissionStore.load();
+    const totalStars = Object.values(missionProg.stars || {}).reduce((acc, v) => acc + Number(v || 0), 0);
+    if (!st.missionStage || st.missionStage > missionProg.unlocked) {
+      st.missionStage = missionProg.unlocked;
+    }
+    const selStageMeta =
+      SUDOKU_MISSION_STAGES.find((s) => s.stage === st.missionStage) || SUDOKU_MISSION_STAGES[0];
+    if (!st.missionChapter) {
+      st.missionChapter = Math.ceil(selStageMeta.stage / 10);
+    }
+    const viewChapter = Math.max(1, Math.min(10, Number(st.missionChapter || 1)));
+    const activeGrade = viewChapter <= 3 ? "초급" : viewChapter <= 7 ? "중급" : "상급";
+    const activeGradeMeta = SDK_GRADE_META.find((g) => g.key === activeGrade) || SDK_GRADE_META[0];
+    const chapterStages = SUDOKU_MISSION_STAGES.slice((viewChapter - 1) * 10, viewChapter * 10);
+    const curAngle = st.angle3d || "classic";
+    const curSkin = getSdkSkin(st);
+
     const hiddenCells = sess?.hidden_cells || [];
     const freeLimit = sess?.free_mistakes_limit ?? 3;
     const maxHints = sess?.max_hints ?? 3;
@@ -382,15 +523,24 @@ export function renderSudokuView(root, ctx) {
         ? `실수 ${mCnt}/${freeLimit} (다음부터 20초 가림!)`
         : `실수 ${mCnt}/${freeLimit}`;
 
+    const activeMission = sess?.mission_stage || null;
+    const missionRes = sess?.mission_result || null;
+
     body.innerHTML = `
       ${sess ? "" : renderSudokuHeroBanner(false)}
       <div class="card">
         <div class="card-head">
-          <h3 class="card-title">${sub === "daily" ? "📅 데일리 챌린지" : "🧩 스도쿠"}</h3>
+          <h3 class="card-title">${
+            sub === "daily"
+              ? "📅 데일리 3D 챌린지"
+              : activeMission
+              ? `${activeMission.ico} ${activeMission.stage}단계 · ${esc(activeMission.title)}`
+              : "🧊 3D 스도쿠"
+          }</h3>
           <div class="row" style="gap:6px;">
-            ${sess ? `<button class="btn btn-sm" id="btnBackSdkHome">← 처음으로</button>` : ""}
+            ${sess ? `<button class="btn btn-sm" id="btnBackSdkHome">← 단계 목록</button>` : ""}
             ${
-              sub === "solo"
+              sess && sub === "solo" && !activeMission
                 ? `<select id="sdkDiff" class="select" style="width:auto; padding:5px 9px;">
                      <option value="easy" ${st.diff === "easy" ? "selected" : ""}>쉬움</option>
                      <option value="medium" ${st.diff === "medium" ? "selected" : ""}>보통</option>
@@ -399,14 +549,26 @@ export function renderSudokuView(root, ctx) {
                    </select>`
                 : ""
             }
-            <button class="btn btn-primary btn-sm" id="btnStartSdk">${sess ? "새 게임" : "시작하기"}</button>
+            ${sess ? `<button class="btn btn-primary btn-sm" id="btnStartSdk">다시 풀기</button>` : ""}
           </div>
         </div>
         ${
           sess
             ? `
+          ${
+            activeMission
+              ? `<div class="mission-goal-strip">
+                   <span>🎯 <strong>${activeMission.stage}단계 미션</strong> (${activeMission.tierLabel}) · ${esc(activeMission.goal)}</span>
+                   <span class="badge b-amber">★★★ ${formatClock(activeMission.targetSec)} 내</span>
+                 </div>`
+              : ""
+          }
           <div class="row" style="justify-content:space-between; margin-bottom:6px; gap:5px;">
-            <span class="badge b-cyan">${DIFF_LABEL[sess.difficulty] || esc(sess.difficulty.toUpperCase())}</span>
+            <span class="badge b-cyan">${
+              activeMission
+                ? `STAGE ${activeMission.stage}`
+                : DIFF_LABEL[sess.difficulty] || esc(sess.difficulty.toUpperCase())
+            }</span>
             <span class="badge ${mistakeBadgeClass}">${mistakeText}</span>
             ${
               hiddenCells.length
@@ -416,16 +578,34 @@ export function renderSudokuView(root, ctx) {
             <span class="badge b-purple" id="sdkTimerBadge">⏱ ${formatClock(sess.completed ? (sess.elapsed_seconds || st.elapsed) : st.elapsed)}</span>
             <button class="btn ${hintsLeft > 0 ? "btn-amber" : ""} btn-sm" id="btnSdkHint" ${sess.completed || hintsLeft <= 0 ? "disabled" : ""}>💡 힌트 ${hintsLeft}/${maxHints}</button>
           </div>
-          ${renderSudokuGrid(sess.puzzle, sess.current, st.selectedCell, st.wrongCell, hiddenCells, sess.special_cells || [], st.hintedCells, st.highlightNum)}
+          ${render3dAngleBar(curAngle, curSkin)}
+          ${renderSudokuGrid(sess.puzzle, sess.current, st.selectedCell, st.wrongCell, hiddenCells, sess.special_cells || [], st.hintedCells, st.highlightNum, curAngle, st.lastPlacedCell, curSkin, st.waveCells)}
           ${
             sess.completed
               ? `<div class="card theme-gold" style="margin-top:12px; text-align:center;">
-                   <div style="font-size:20px; font-weight:900;">🎉 스도쿠 완료!</div>
+                   <div style="font-size:21px; font-weight:900;">${
+                     activeMission ? `🎉 ${activeMission.stage}단계 미션 클리어!` : "🎉 3D 스도쿠 완료!"
+                   }</div>
+                   ${
+                     missionRes
+                       ? `<div class="mission-star-pop">${renderStars(missionRes.stars, 3)}</div>
+                          ${
+                            missionRes.newlyUnlocked
+                              ? `<div class="badge b-green" style="margin:4px 0;">🔓 ${missionRes.nextStage}단계가 새로 열렸습니다!</div>`
+                              : ""
+                          }`
+                       : ""
+                   }
                    <div class="stat-blue" style="margin-top:6px; font-weight:900;">⏱ 클리어 시간: ${formatKoreanTime(sess.elapsed_seconds || st.elapsed)} (${formatClock(sess.elapsed_seconds || st.elapsed)})</div>
                    <div class="small muted" style="margin-top:4px;">점수 ${sess.score}점 · 실수 ${sess.mistakes}회 · 시간 기록 자동 저장 완료</div>
-                   <div class="row" style="justify-content:center; margin-top:10px;">
+                   <div class="row" style="justify-content:center; margin-top:10px; gap:6px;">
+                     ${
+                       missionRes && missionRes.nextStage
+                         ? `<button class="btn btn-green" id="btnNextSdkStage">▶ ${missionRes.nextStage}단계 바로 도전!</button>`
+                         : ""
+                     }
                      <button class="btn btn-cyan btn-sm" id="btnGoRecords">⏱ 시간 기록</button>
-                     <button class="btn btn-sm" id="btnDoneBackHome">← 난이도 선택</button>
+                     <button class="btn btn-sm" id="btnDoneBackHome">← 단계 목록</button>
                    </div>
                  </div>`
               : `${renderNumpad(sess.current)}${renderItemPanel(sess)}`
@@ -435,32 +615,119 @@ export function renderSudokuView(root, ctx) {
             <span><i class="sdk-legend-dot" style="background:var(--cell-input-text);"></i>입력</span>
             <span><i class="sdk-legend-dot" style="background:var(--cell-hint-text);"></i>힌트</span>
             <span><i class="sdk-legend-dot" style="background:#ef4444;"></i>오답</span>
-            <span>· 4실수 20초 가림</span>
+            <span>· 🧊 3D 입체 블록 보드</span>
           </div>
         `
             : `
-          <p class="muted small" style="margin-top:0;">단 하나의 정답만 존재하는 정통 스도쿠입니다. 3회 실수까지는 경고, 4회 실수부터 기존 숫자 1개가 20초간 가려지며 클리어 시 최단 시간이 기록됩니다.</p>
           ${
             sub === "solo"
-              ? `<div class="grid-2" style="margin:10px 0 12px;">
-                   ${DIFF_META.map(
-                     (dm) => `
-                     <button class="lucky-tile ${st.diff === dm.key ? "tile-active" : ""}" data-solodiff="${dm.key}">
-                       <div class="t-ico">${dm.ico}</div>
-                       <div class="t-name">${dm.name}</div>
-                       <div class="t-desc">${dm.desc}</div>
-                     </button>`
-                   ).join("")}
-                 </div>`
-              : `<div class="soft-card" style="text-align:center; margin:10px 0 12px;">
-                   <div style="font-size:26px; margin-bottom:4px;">📅✨</div>
-                   <div style="font-weight:900;">오늘 전 세계 플레이어와 같은 퍼즐 도전!</div>
-                   <div class="small muted" style="margin-top:3px;">매일 자정 새로운 데일리 스도쿠가 열립니다.</div>
-                 </div>`
+              ? `
+            <div class="mode-switch-row">
+              <button class="mode-switch-btn ${soloMode === "mission" ? "active" : ""}" data-solomode="mission">🎯 개인 미션 (1~100단계)</button>
+              <button class="mode-switch-btn ${soloMode === "free" ? "active" : ""}" data-solomode="free">🎛️ 자유 연습</button>
+            </div>
+            ${
+              soloMode === "mission"
+                ? `
+              <div class="mission-summary-bar">
+                <div>
+                  <div style="font-weight:900; font-size:13px;">🏆 내 미션 진행도 (초급→중급→상급)</div>
+                  <div class="small muted">1단계부터 100단계까지 난이도가 점진적으로 올라갑니다!</div>
+                </div>
+                <div style="text-align:right;">
+                  <span class="badge b-cyan">${missionProg.unlocked} / 100단계</span>
+                  <span class="badge b-amber">⭐ ${totalStars}/300</span>
+                </div>
+              </div>
+              <div class="mission-progress-track">
+                <div class="mission-progress-fill" style="width:${Math.round((Object.keys(missionProg.stars || {}).length / SUDOKU_MISSION_STAGES.length) * 100)}%;"></div>
+              </div>
+
+              <div class="mission-focus-card">
+                <div class="row" style="justify-content:space-between; align-items:flex-start;">
+                  <div>
+                    <div class="row" style="gap:6px;">
+                      <span class="badge b-purple">STAGE ${selStageMeta.stage}</span>
+                      <span class="badge b-cyan">${selStageMeta.grade} · 챕터 ${selStageMeta.chapter}</span>
+                      ${selStageMeta.isBoss ? `<span class="badge b-red">👑 관문 보스</span>` : ""}
+                      ${missionProg.stars[selStageMeta.stage] ? `<span class="badge b-amber">${renderStars(missionProg.stars[selStageMeta.stage], 3)}</span>` : `<span class="badge b-green">도전 가능</span>`}
+                    </div>
+                    <div style="font-weight:900; font-size:16px; margin-top:5px;">${selStageMeta.ico} ${selStageMeta.stage}단계: ${esc(selStageMeta.title)}</div>
+                    <div class="small muted" style="margin-top:3px;">🎯 미션: ${esc(selStageMeta.goal)}</div>
+                    <div class="small muted" style="margin-top:2px;">⭐ 완료 · ⭐⭐ 실수 ${selStageMeta.maxMistakes}회 이하 · ⭐⭐⭐ 힌트 ${selStageMeta.maxHints}회 이하 & ${formatClock(selStageMeta.targetSec)} 내</div>
+                    ${
+                      missionProg.bestTimes[selStageMeta.stage]
+                        ? `<div class="small stat-green" style="font-weight:800; margin-top:3px;">⏱ 내 최단 기록: ${formatClock(missionProg.bestTimes[selStageMeta.stage])}</div>`
+                        : ""
+                    }
+                  </div>
+                </div>
+                <button class="btn btn-green btn-lg btn-block" id="btnStartSdkHero" style="margin-top:10px;">
+                  🍬 [${selStageMeta.stage}단계] 3D 스도쿠 미션 시작!
+                </button>
+              </div>
+
+              <label class="label">📍 100단계 코스 탐색 (초급 1~30 · 중급 31~70 · 상급 71~100)</label>
+              <div class="grade-tabs">
+                ${SDK_GRADE_META.map(
+                  (gm) => `<button class="grade-tab ${gm.cls} ${activeGrade === gm.key ? "active" : ""}" data-sdkgrade="${gm.key}">${gm.label}</button>`
+                ).join("")}
+              </div>
+              <div class="chapter-pills">
+                ${activeGradeMeta.chapters
+                  .map((chNo) => {
+                    const startNo = (chNo - 1) * 10 + 1;
+                    const endNo = chNo * 10;
+                    const isLockedCh = startNo > missionProg.unlocked;
+                    return `<button class="chapter-pill ${viewChapter === chNo ? "active" : ""} ${isLockedCh ? "ch-locked" : ""}" data-sdkch="${chNo}">${isLockedCh ? "🔒 " : ""}${startNo}~${endNo}</button>`;
+                  })
+                  .join("")}
+                <button class="chapter-pill ch-jump" id="btnSdkJumpCur">📍 내 단계(${missionProg.unlocked})</button>
+              </div>
+              <div class="stage-grid">
+                ${chapterStages.map((sm) => {
+                  const isUnlocked = sm.stage <= missionProg.unlocked;
+                  const stStars = Number(missionProg.stars[sm.stage] || 0);
+                  const isSelected = sm.stage === selStageMeta.stage;
+                  const isFrontier = sm.stage === missionProg.unlocked && !stStars;
+                  return `
+                    <button class="stage-tile ${isSelected ? "selected" : ""} ${isUnlocked ? "unlocked" : "locked"} ${stStars > 0 ? "cleared" : ""} ${isFrontier ? "frontier" : ""} ${sm.isBoss ? "is-boss" : ""}" data-sdkstage="${sm.stage}">
+                      <div class="st-num">${isUnlocked ? `${sm.isBoss ? "👑" : ""}${sm.stage}단계` : "🔒"}</div>
+                      <div class="st-ico">${isUnlocked ? sm.ico : `${sm.stage}단계`}</div>
+                      <div class="st-stars">${isUnlocked ? (stStars > 0 ? renderStars(stStars, 3) : sm.grade) : "잠김"}</div>
+                    </button>`;
+                }).join("")}
+              </div>
+              `
+                : `
+              <p class="muted small" style="margin-top:0;">원하는 난이도를 골라 3D 입체 스도쿠를 자유롭게 연습할 수 있습니다.</p>
+              <div class="grid-2" style="margin:10px 0 12px;">
+                ${DIFF_META.map(
+                  (dm) => `
+                  <button class="lucky-tile ${st.diff === dm.key ? "tile-active" : ""}" data-solodiff="${dm.key}">
+                    <div class="t-ico">${dm.ico}</div>
+                    <div class="t-name">${dm.name}</div>
+                    <div class="t-desc">${dm.desc}</div>
+                  </button>`
+                ).join("")}
+              </div>
+              <button class="btn btn-green btn-lg btn-block" id="btnStartSdkHero">
+                🧊 [${DIFF_LABEL[st.diff] || "보통"}] 3D 스도쿠 바로 시작!
+              </button>
+              `
+            }
+          `
+              : `
+            <div class="soft-card" style="text-align:center; margin:10px 0 12px;">
+              <div style="font-size:26px; margin-bottom:4px;">📅🧊✨</div>
+              <div style="font-weight:900;">오늘 전 세계 플레이어와 같은 3D 퍼즐 도전!</div>
+              <div class="small muted" style="margin-top:3px;">매일 자정 새로운 데일리 스도쿠가 열립니다.</div>
+            </div>
+            <button class="btn btn-green btn-lg btn-block" id="btnStartSdkHero">
+              ▶ 오늘의 3D 데일리 챌린지 시작!
+            </button>
+          `
           }
-          <button class="btn btn-green btn-lg btn-block" id="btnStartSdkHero">
-            ▶ ${sub === "daily" ? "오늘의 데일리 챌린지 시작!" : `[${DIFF_LABEL[st.diff] || "보통"}] 스도쿠 바로 시작!`}
-          </button>
         `
         }
       </div>
@@ -474,6 +741,8 @@ export function renderSudokuView(root, ctx) {
       st.selectedCell = null;
       st.highlightNum = 0;
       st.wrongCell = null;
+      st.lastPlacedCell = null;
+      st.waveCells = [];
       sfx.playClick();
       renderSudokuView(root, ctx);
     };
@@ -488,16 +757,27 @@ export function renderSudokuView(root, ctx) {
       });
     }
 
-    const startSoloGame = () => {
+    const launchSudokuSession = (stageNoOverride = null) => {
       try {
-        const diffEl = body.querySelector("#sdkDiff");
-        const diff = sub === "solo" ? (diffEl ? diffEl.value : st.diff || "medium") : "medium";
-        st.diff = diff;
-        // 0ms 브라우저 로컬 엔진으로 즉시 생성 (외부 망에서도 딜레이 0!)
-        st.session = localSudoku.start(sub, diff);
+        const useMission =
+          sub === "solo" &&
+          (stageNoOverride != null || (sess?.mission_stage ? true : (st.soloMode || "mission") === "mission"));
+        if (useMission) {
+          const targetStage = stageNoOverride ?? (sess?.mission_stage?.stage || st.missionStage || 1);
+          st.missionStage = targetStage;
+          st.missionChapter = Math.ceil(targetStage / 10);
+          st.session = localSudoku.startMission(targetStage);
+        } else {
+          const diffEl = body.querySelector("#sdkDiff");
+          const diff = sub === "solo" ? (diffEl ? diffEl.value : st.diff || "medium") : "medium";
+          st.diff = diff;
+          st.session = localSudoku.start(sub, diff);
+        }
         st.selectedCell = null;
         st.highlightNum = 0;
         st.wrongCell = null;
+        st.lastPlacedCell = null;
+        st.waveCells = [];
         st.hintedCells = new Set();
         st.elapsed = 0;
         st.soloFreezeUntil = 0;
@@ -515,9 +795,55 @@ export function renderSudokuView(root, ctx) {
       } catch (e) { ctx.toast(e.message, "err"); }
     };
 
-    body.querySelector("#btnStartSdk").addEventListener("click", startSoloGame);
-    const heroStartBtn = body.querySelector("#btnStartSdkHero");
-    if (heroStartBtn) heroStartBtn.addEventListener("click", startSoloGame);
+    body.querySelector("#btnStartSdk")?.addEventListener("click", () => launchSudokuSession());
+    body.querySelector("#btnStartSdkHero")?.addEventListener("click", () => launchSudokuSession());
+    body.querySelector("#btnNextSdkStage")?.addEventListener("click", () => {
+      if (missionRes?.nextStage) launchSudokuSession(missionRes.nextStage);
+    });
+
+    body.querySelectorAll("[data-solomode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        st.soloMode = btn.dataset.solomode;
+        sfx.playClick();
+        renderSudokuView(root, ctx);
+      });
+    });
+    body.querySelectorAll("[data-sdkgrade]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const gm = SDK_GRADE_META.find((g) => g.key === btn.dataset.sdkgrade);
+        if (!gm) return;
+        st.missionChapter = gm.chapters[0];
+        sfx.playClick();
+        renderSudokuView(root, ctx);
+      });
+    });
+    body.querySelectorAll("[data-sdkch]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        st.missionChapter = Number(btn.dataset.sdkch);
+        sfx.playClick();
+        renderSudokuView(root, ctx);
+      });
+    });
+    body.querySelector("#btnSdkJumpCur")?.addEventListener("click", () => {
+      st.missionStage = missionProg.unlocked;
+      st.missionChapter = Math.ceil(missionProg.unlocked / 10);
+      sfx.playClick();
+      renderSudokuView(root, ctx);
+    });
+    body.querySelectorAll("[data-sdkstage]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const sNo = Number(btn.dataset.sdkstage);
+        if (sNo > missionProg.unlocked) {
+          sfx.playError();
+          ctx.toast(`🔒 ${sNo - 1}단계를 클리어하면 ${sNo}단계가 열립니다!`, "err");
+          return;
+        }
+        st.missionStage = sNo;
+        st.missionChapter = Math.ceil(sNo / 10);
+        sfx.playClick();
+        renderSudokuView(root, ctx);
+      });
+    });
     body.querySelectorAll("[data-solodiff]").forEach((btn) => {
       btn.addEventListener("click", () => {
         st.diff = btn.dataset.solodiff;
@@ -533,20 +859,28 @@ export function renderSudokuView(root, ctx) {
       });
     }
 
+    if (sess) {
+      bind3dControls(body, st);
+    }
+
     if (sess && !sess.completed) {
       const syncSoloCompletion = (doneSess) => {
         if (!doneSess?.completed) return;
         api
           .recordLocalResult({
             game_category: "sudoku",
-            sub_mode: `${doneSess.mode}:${doneSess.difficulty}`,
+            sub_mode: doneSess.mission_stage
+              ? `mission:s${doneSess.mission_stage.stage}`
+              : `${doneSess.mode}:${doneSess.difficulty}`,
             won: true,
             completed: true,
             score: doneSess.score || 150,
             elapsed_seconds: Math.max(1, doneSess.elapsed_seconds || st.elapsed),
-            activity_points: 30,
+            activity_points: doneSess.mission_stage ? 35 : 30,
             meta: {
               difficulty: doneSess.difficulty,
+              mission_stage: doneSess.mission_stage?.stage || null,
+              mission_stars: doneSess.mission_result?.stars || null,
               mistakes: doneSess.mistakes || 0,
               hints_used: doneSess.hints_used || 0,
               daily_date: doneSess.daily_date || "",
@@ -577,25 +911,42 @@ export function renderSudokuView(root, ctx) {
             st.wrongCell = null;
             st.selectedCell = null;
             st.highlightNum = 0;
+            st.lastPlacedCell = { r, c };
+            st.waveCells = updated.wave_cells || [];
+            tryVibrate([20, 40, 40]);
             sfx.playFanfare();
             launchConfetti();
-            ctx.toast(`완료! ⏱ ${formatClock(updated.elapsed_seconds || st.elapsed)} (+${updated.score}점)`, "ok");
+            const stageTxt = updated.mission_stage ? `${updated.mission_stage.stage}단계 클리어! ` : "완료! ";
+            ctx.toast(`${stageTxt}⏱ ${formatClock(updated.elapsed_seconds || st.elapsed)} (+${updated.score}점)`, "ok");
             if (sess.is_local) syncSoloCompletion(updated);
           } else if (updated.shield_blocked) {
             st.wrongCell = null;
+            st.waveCells = [];
+            tryVibrate(20);
             sfx.playCheck();
             ctx.toast(updated.reject_reason || "🛡️ 실수 방어막 발동!", "ok");
           } else if (updated.last_move_correct === false) {
             st.wrongCell = { r, c };
+            st.lastPlacedCell = null;
+            st.waveCells = [];
+            tryVibrate([30, 35, 30]);
             sfx.playError();
             ctx.toast(updated.reject_reason || "오답입니다!", "err");
           } else {
             st.wrongCell = null;
+            st.lastPlacedCell = val > 0 ? { r, c } : null;
+            st.waveCells = updated.wave_cells || [];
             if (val > 0) {
               st.selectedCell = null;
               st.highlightNum = 0;
             }
-            sfx.playSudokuPop();
+            if (st.waveCells.length) {
+              tryVibrate([15, 25, 25]);
+              sfx.playCheck();
+            } else {
+              tryVibrate(12);
+              sfx.playSudokuPop();
+            }
             announceRewards(updated, ctx);
           }
           renderSudokuView(root, ctx);
@@ -878,7 +1229,8 @@ export function renderSudokuView(root, ctx) {
     ${
       room.status === "playing"
         ? `<div class="card">
-             ${renderSudokuGrid(room.puzzle, room.my_board, st.selectedCell, st.wrongCell, duelHidden, room.special_cells || [], null, st.highlightNum)}
+             ${render3dAngleBar(st.angle3d || "classic", getSdkSkin(st))}
+             ${renderSudokuGrid(room.puzzle, room.my_board, st.selectedCell, st.wrongCell, duelHidden, room.special_cells || [], null, st.highlightNum, st.angle3d || "classic", st.lastPlacedCell, getSdkSkin(st), [])}
              ${renderNumpad(room.my_board)}
              ${renderItemPanel(room)}
            </div>`
@@ -927,6 +1279,7 @@ export function renderSudokuView(root, ctx) {
     });
   }
   if (room.status === "playing") {
+    bind3dControls(body, st);
     startDuelClock(st, room);
     startHiddenPenaltyTicker(st, duelHidden, room.server_time, async () => {
       try {
@@ -1078,7 +1431,11 @@ function renderSudokuGrid(
   hiddenCells = [],
   specialCells = [],
   hintedCells = null,
-  highlightNum = 0
+  highlightNum = 0,
+  angle3d = "classic",
+  lastPlaced = null,
+  skin3d = "clay",
+  waveCells = []
 ) {
   const hiddenMap = new Map();
   for (const h of hiddenCells || []) {
@@ -1088,8 +1445,12 @@ function renderSudokuGrid(
   for (const sp of specialCells || []) {
     specialMap.set(`${sp.row}-${sp.col}`, sp);
   }
+  const waveMap = new Map();
+  for (const w of waveCells || []) {
+    waveMap.set(`${w.r}-${w.c}`, w.delay ?? 0);
+  }
   const selVal = !sel && highlightNum > 0 ? highlightNum : 0;
-  let html = `<div class="sudoku-board-frame"><div class="sudoku-grid">`;
+  let html = `<div class="sdk-3d-scene angle-${angle3d || "classic"} skin-${skin3d || "clay"}"><div class="sudoku-board-frame sdk-3d-board"><div class="sdk-3d-light-sheen"></div><div class="sudoku-grid">`;
   for (let r = 0; r < 9; r++) {
     for (let c = 0; c < 9; c++) {
       const key = `${r}-${c}`;
@@ -1108,10 +1469,13 @@ function renderSudokuGrid(
           (Math.floor(sel.r / 3) === Math.floor(r / 3) && Math.floor(sel.c / 3) === Math.floor(c / 3)));
       const isSameNum = !isHidden && !isSelected && selVal > 0 && val === selVal;
       const isHinted = !fixed && val > 0 && hintedCells && hintedCells.has(key);
+      const isPop = lastPlaced && lastPlaced.r === r && lastPlaced.c === c && val > 0;
+      const hasWave = waveMap.has(key);
+      const waveStyle = hasWave ? ` style="--wave-delay:${waveMap.get(key)};"` : "";
       const cls = [
         "sdk-cell",
         boxAlt ? "box-alt" : "",
-        fixed ? "fixed" : "editable",
+        fixed ? "fixed" : val > 0 ? "editable filled-3d" : "editable empty-3d",
         isHinted ? "hinted" : "",
         isHidden ? "hidden-penalty" : "",
         sp?.kind === "chance" ? "cell-chance" : "",
@@ -1121,6 +1485,8 @@ function renderSudokuGrid(
         isPeer ? "peer" : "",
         isSameNum ? "same-num" : "",
         isSelected ? "selected" : "",
+        isPop ? "pop-3d" : "",
+        hasWave ? "wave-3d" : "",
         wrongCell && wrongCell.r === r && wrongCell.c === c ? "wrong-flash" : "",
       ]
         .filter(Boolean)
@@ -1135,12 +1501,12 @@ function renderSudokuGrid(
             : sp?.kind === "quest"
             ? `<span class="cell-tag tag-quest" title="미션 칸! ${sp.tries_left}회 안에 맞추면 히든 해제 획득">🎯${sp.tries_left}</span>`
             : "";
-        inner = `${tag}${val > 0 ? String(val) : ""}`;
+        inner = `${tag}<span class="sdk-num-face">${val > 0 ? String(val) : ""}</span>`;
       }
-      html += `<div class="${cls}" data-r="${r}" data-c="${c}" data-val="${isHidden ? 0 : val > 0 ? val : 0}">${inner}</div>`;
+      html += `<div class="${cls}"${waveStyle} data-r="${r}" data-c="${c}" data-val="${isHidden ? 0 : val > 0 ? val : 0}">${inner}</div>`;
     }
   }
-  return html + `</div></div>`;
+  return html + `</div></div></div>`;
 }
 
 function renderNumpad(current = null) {

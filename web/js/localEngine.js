@@ -37,7 +37,7 @@ function shuffleWith(arr, rng) {
 }
 
 // ============================================================================
-// 2. 0ms 스도쿠 로컬 엔진 (유일해 검증 + 4실수 20초 가림 + 미션/찬스 + 4종 아이템)
+// 2. 0ms 스도쿠 로컬 엔진 (유일해 검증 + 20단계 개인 미션 + 4실수 20초 가림 + 4종 아이템)
 // ============================================================================
 const SDK_BLANKS = { easy: 32, medium: 42, hard: 48, expert: 53 };
 const SDK_FREE_LIMIT = 3;
@@ -51,6 +51,94 @@ const SDK_ITEMS = {
   time_freeze: { ico: "❄️", name: "시간 동결" },
 };
 const SDK_ITEM_KEYS = Object.keys(SDK_ITEMS);
+
+const SDK_CHAPTER_THEMES = [
+  { grade: "초급", tier: "easy",   ico: "🌱", name: "새싹 입문",    bossIco: "🌿", bossTitle: "초급 1관문 마스터" },
+  { grade: "초급", tier: "easy",   ico: "🍀", name: "클로버 훈련",  bossIco: "🌼", bossTitle: "초급 2관문 수호자" },
+  { grade: "초급", tier: "easy",   ico: "🔹", name: "초급 완성",    bossIco: "💠", bossTitle: "초급 졸업 시험" },
+  { grade: "중급", tier: "medium", ico: "🧭", name: "논리 탐험",    bossIco: "⚡", bossTitle: "중급 1관문 돌파" },
+  { grade: "중급", tier: "medium", ico: "🔎", name: "패턴 추론",    bossIco: "🏅", bossTitle: "50단계 하프 마스터" },
+  { grade: "중급", tier: "medium", ico: "✨", name: "심화 전략",    bossIco: "🌟", bossTitle: "중급 3관문 시험" },
+  { grade: "중급", tier: "medium", ico: "🎯", name: "중급 완성",    bossIco: "🎖️", bossTitle: "중급 졸업 시험" },
+  { grade: "상급", tier: "hard",   ico: "🔥", name: "상급 도약",    bossIco: "🧊", bossTitle: "상급 1관문 챔피언" },
+  { grade: "상급", tier: "expert", ico: "💎", name: "마스터 시련",  bossIco: "👑", bossTitle: "상급 2관문 제왕" },
+  { grade: "상급", tier: "expert", ico: "🏆", name: "전설의 정상",  bossIco: "🐉", bossTitle: "100단계 그랜드마스터" },
+];
+
+export const SUDOKU_MISSION_STAGES = Array.from({ length: 100 }, (_, idx) => {
+  const stage = idx + 1;
+  const chIdx = Math.floor(idx / 10);
+  const subNo = (idx % 10) + 1;
+  const ch = SDK_CHAPTER_THEMES[chIdx];
+  const isBoss = subNo === 10;
+
+  let blanks;
+  if (stage <= 30) {
+    // 초급 1~30: 빈칸 20 -> 36
+    blanks = Math.round(20 + ((stage - 1) / 29) * 16);
+  } else if (stage <= 70) {
+    // 중급 31~70: 빈칸 37 -> 49
+    blanks = Math.round(37 + ((stage - 31) / 39) * 12);
+  } else {
+    // 상급 71~100: 빈칸 50 -> 57 (0ms 유일해 검증 보장 극한 난이도)
+    blanks = Math.round(50 + ((stage - 71) / 29) * 7);
+  }
+
+  const maxMistakes = stage <= 20 ? 3 : stage <= 60 ? 2 : stage <= 90 ? 1 : 0;
+  const maxHints = stage <= 15 ? 3 : stage <= 45 ? 2 : stage <= 80 ? 1 : 0;
+  const targetSec = Math.round(210 + (stage - 1) * 7);
+  const title = isBoss ? ch.bossTitle : `${ch.name} #${subNo}`;
+  const ico = isBoss ? ch.bossIco : ch.ico;
+  const hintTxt = maxHints === 0 ? "노힌트" : `힌트 ${maxHints}회 이하`;
+  const mistTxt = maxMistakes === 0 ? "무실수" : `실수 ${maxMistakes}회 이하`;
+
+  return {
+    stage,
+    chapter: chIdx + 1,
+    grade: ch.grade, // 초급 | 중급 | 상급
+    tier: ch.tier,
+    tierLabel: ch.grade,
+    isBoss,
+    title,
+    ico,
+    blanks,
+    targetSec,
+    maxMistakes,
+    maxHints,
+    goal: `빈칸 ${blanks}개 · ${mistTxt} · ${hintTxt}`,
+  };
+});
+
+const SDK_MISSION_KEY = "sgame_sudoku_mission_v1";
+
+export const sudokuMissionStore = {
+  load() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(SDK_MISSION_KEY) || "{}");
+      const unlocked = Math.max(1, Math.min(SUDOKU_MISSION_STAGES.length, Number(raw.unlocked || 1)));
+      const stars = raw.stars && typeof raw.stars === "object" ? raw.stars : {};
+      const bestTimes = raw.bestTimes && typeof raw.bestTimes === "object" ? raw.bestTimes : {};
+      return { unlocked, stars, bestTimes };
+    } catch (_) {
+      return { unlocked: 1, stars: {}, bestTimes: {} };
+    }
+  },
+  recordClear(stageNo, starsEarned, elapsedSec) {
+    const data = this.load();
+    const k = String(stageNo);
+    const prevStars = Number(data.stars[k] || 0);
+    data.stars[k] = Math.max(prevStars, starsEarned);
+    const prevTime = Number(data.bestTimes[k] || 0);
+    if (!prevTime || elapsedSec < prevTime) data.bestTimes[k] = elapsedSec;
+    const nextUnlock = Math.min(SUDOKU_MISSION_STAGES.length, stageNo + 1);
+    const newlyUnlocked = nextUnlock > data.unlocked;
+    if (newlyUnlocked) data.unlocked = nextUnlock;
+    try {
+      localStorage.setItem(SDK_MISSION_KEY, JSON.stringify(data));
+    } catch (_) {}
+    return { ...data, newlyUnlocked, nextStage: stageNo < SUDOKU_MISSION_STAGES.length ? stageNo + 1 : null };
+  },
+};
 
 function sdkCountSolutions(board, limit = 2) {
   const rows = new Int32Array(9);
@@ -121,7 +209,7 @@ function sdkCountSolutions(board, limit = 2) {
   return found;
 }
 
-function generateLocalSudoku(difficulty = "medium", seedStr = null) {
+function generateLocalSudoku(difficulty = "medium", seedStr = null, customBlanks = null) {
   const rng = seedStr ? mulberry32(hashSeed(seedStr)) : Math.random;
   const pat = (r, c) => (3 * (r % 3) + Math.floor(r / 3) + c) % 9;
   const rGroups = shuffleWith([0, 1, 2], rng);
@@ -131,7 +219,7 @@ function generateLocalSudoku(difficulty = "medium", seedStr = null) {
   const nums = shuffleWith([1, 2, 3, 4, 5, 6, 7, 8, 9], rng);
   const solution = rows.map((r) => cols.map((c) => nums[pat(r, c)]));
   const puzzle = solution.map((r) => r.slice());
-  const targetBlanks = SDK_BLANKS[difficulty] || 42;
+  const targetBlanks = customBlanks != null ? Math.max(18, Math.min(60, Number(customBlanks))) : (SDK_BLANKS[difficulty] || 42);
   const coords = shuffleWith(
     Array.from({ length: 81 }, (_, k) => [Math.floor(k / 9), k % 9]),
     rng
@@ -148,6 +236,16 @@ function generateLocalSudoku(difficulty = "medium", seedStr = null) {
     }
   }
   return { puzzle, solution };
+}
+
+function sdkEvaluateMissionStars(stageMeta, elapsed, mistakes, hints) {
+  if (!stageMeta) return null;
+  let stars = 1;
+  if (mistakes <= stageMeta.maxMistakes) stars = 2;
+  if (mistakes <= stageMeta.maxMistakes && hints <= stageMeta.maxHints && elapsed <= stageMeta.targetSec) {
+    stars = 3;
+  }
+  return stars;
 }
 
 function sdkScore(diff, elapsed, mistakes, hints) {
@@ -196,6 +294,8 @@ function sdkBuildClientView(sess, extra = {}) {
     is_local: true,
     mode: sess.mode,
     difficulty: sess.difficulty,
+    mission_stage: sess.mission_stage || null,
+    mission_result: sess.mission_result || null,
     daily_date: sess.daily_date,
     puzzle: maskedPuzzle,
     current: maskedCurrent,
@@ -221,14 +321,43 @@ function sdkBuildClientView(sess, extra = {}) {
   };
 }
 
+function _finalizeLocalSudoku(sess, elapsedSec) {
+  sess.completed = true;
+  sess._hidden = [];
+  sess.elapsed_seconds = Math.max(1, elapsedSec);
+  const stageBonus = sess.mission_stage ? sess.mission_stage.stage * 20 : 0;
+  sess.score = sdkScore(sess.difficulty, sess.elapsed_seconds, sess.mistakes, sess.hints_used) + stageBonus;
+  if (sess.mission_stage && !sess.mission_result) {
+    const stars = sdkEvaluateMissionStars(sess.mission_stage, sess.elapsed_seconds, sess.mistakes, sess.hints_used);
+    const saved = sudokuMissionStore.recordClear(sess.mission_stage.stage, stars, sess.elapsed_seconds);
+    sess.mission_result = {
+      stage: sess.mission_stage.stage,
+      stars,
+      newlyUnlocked: saved.newlyUnlocked,
+      nextStage: saved.nextStage,
+      unlocked: saved.unlocked,
+    };
+  }
+}
+
 export const localSudoku = {
   _sessions: new Map(),
 
-  start(mode = "solo", difficulty = "medium") {
-    const diff = mode === "daily" ? "medium" : SDK_BLANKS[difficulty] ? difficulty : "medium";
+  start(mode = "solo", difficulty = "medium", missionStageNo = null) {
+    const stageMeta =
+      missionStageNo != null
+        ? SUDOKU_MISSION_STAGES.find((s) => s.stage === Number(missionStageNo)) || SUDOKU_MISSION_STAGES[0]
+        : null;
+    const diff = stageMeta
+      ? stageMeta.tier
+      : mode === "daily"
+      ? "medium"
+      : SDK_BLANKS[difficulty]
+      ? difficulty
+      : "medium";
     const today = new Date().toISOString().slice(0, 10);
     const seedStr = mode === "daily" ? `SUDOKU_DAILY_${today}` : null;
-    const { puzzle, solution } = generateLocalSudoku(diff, seedStr);
+    const { puzzle, solution } = generateLocalSudoku(diff, seedStr, stageMeta ? stageMeta.blanks : null);
     const rng = seedStr ? mulberry32(hashSeed(seedStr + "_sp")) : Math.random;
     const empties = [];
     for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) if (puzzle[r][c] === 0) empties.push([r, c]);
@@ -242,6 +371,8 @@ export const localSudoku = {
       id,
       mode,
       difficulty: diff,
+      mission_stage: stageMeta,
+      mission_result: null,
       daily_date: mode === "daily" ? today : "",
       _puzzle: puzzle,
       _solution: solution,
@@ -265,6 +396,10 @@ export const localSudoku = {
     };
     this._sessions.set(id, sess);
     return sdkBuildClientView(sess);
+  },
+
+  startMission(stageNo = 1) {
+    return this.start("solo", "easy", stageNo);
   },
 
   get(id) {
@@ -357,13 +492,46 @@ export const localSudoku = {
       }
     }
 
+    const waveCells = [];
+    if (isCorrect && value > 0) {
+      // 행·열·3×3 블록 중 방금 완성된 구역을 감지해 3D 도미노 웨이브 블룸 발동!
+      const waveMap = new Map();
+      const addWave = (wr, wc, dist) => {
+        const k = `${wr}-${wc}`;
+        if (!waveMap.has(k) || dist < waveMap.get(k)) waveMap.set(k, dist);
+      };
+      if (sess._current[row].every((v, c) => v === sess._solution[row][c])) {
+        for (let c = 0; c < 9; c++) addWave(row, c, Math.abs(c - col));
+      }
+      if (sess._current.every((rArr, r) => rArr[col] === sess._solution[r][col])) {
+        for (let r = 0; r < 9; r++) addWave(r, col, Math.abs(r - row));
+      }
+      const br = Math.floor(row / 3) * 3;
+      const bc = Math.floor(col / 3) * 3;
+      let boxDone = true;
+      for (let r = br; r < br + 3; r++) {
+        for (let c = bc; c < bc + 3; c++) {
+          if (sess._current[r][c] !== sess._solution[r][c]) boxDone = false;
+        }
+      }
+      if (boxDone) {
+        for (let r = br; r < br + 3; r++) {
+          for (let c = bc; c < bc + 3; c++) {
+            addWave(r, c, Math.abs(r - row) + Math.abs(c - col));
+          }
+        }
+      }
+      for (const [k, dist] of waveMap.entries()) {
+        const [wr, wc] = k.split("-").map(Number);
+        waveCells.push({ r: wr, c: wc, delay: dist });
+      }
+    }
+
     const done = sess._current.every((rArr, r) => rArr.every((v, c) => v === sess._solution[r][c]));
     const eff = Math.max(1, elapsed_seconds - sess._itemState.frozen_bonus_sec);
     sess.elapsed_seconds = done ? eff : Math.max(0, elapsed_seconds);
     if (done) {
-      sess.completed = true;
-      sess._hidden = [];
-      sess.score = sdkScore(sess.difficulty, sess.elapsed_seconds, sess.mistakes, sess.hints_used);
+      _finalizeLocalSudoku(sess, eff);
     }
 
     return sdkBuildClientView(sess, {
@@ -371,6 +539,7 @@ export const localSudoku = {
       reject_reason: rejectReason,
       shield_blocked: shieldBlocked,
       reward_events: rewardEvents,
+      wave_cells: waveCells,
     });
   },
 
@@ -398,9 +567,7 @@ export const localSudoku = {
     sess.hints_used += 1;
     const done = sess._current.every((rArr, r) => rArr.every((v, c) => v === sess._solution[r][c]));
     if (done) {
-      sess.completed = true;
-      sess._hidden = [];
-      sess.score = sdkScore(sess.difficulty, Math.max(1, sess.elapsed_seconds), sess.mistakes, sess.hints_used);
+      _finalizeLocalSudoku(sess, Math.max(1, sess.elapsed_seconds));
     }
     return sdkBuildClientView(sess, { hint_cell: { row: tr, col: tc, value: sess._solution[tr][tc] } });
   },
@@ -448,16 +615,14 @@ export const localSudoku = {
     }
     const done = sess._current.every((rArr, r) => rArr.every((v, c) => v === sess._solution[r][c]));
     if (done) {
-      sess.completed = true;
-      sess.elapsed_seconds = Math.max(1, elapsed_seconds - sess._itemState.frozen_bonus_sec);
-      sess.score = sdkScore(sess.difficulty, sess.elapsed_seconds, sess.mistakes, sess.hints_used);
+      _finalizeLocalSudoku(sess, Math.max(1, elapsed_seconds - sess._itemState.frozen_bonus_sec));
     }
     return sdkBuildClientView(sess, { item_used_message: msg });
   },
 };
 
 // ============================================================================
-// 3. 0ms 15×15 오목 AI 로컬 엔진 (자유룰 + 렌주룰 흑 3·3/4·4/장목 금수 + 3단계 AI)
+// 3. 0ms 15×15 오목 AI 로컬 엔진 (10단계 개인 미션 AI + 자유룰/렌주룰)
 // ============================================================================
 const OMOK_SIZE = 15;
 const DIRS = [
@@ -467,6 +632,120 @@ const DIRS = [
   [1, -1],
 ];
 const OMOK_AI_LABELS = { easy: "쉬움 AI", medium: "보통 AI", hard: "고수 AI" };
+
+const OMOK_CHAPTER_THEMES = [
+  { grade: "초급", tier: "easy",   ico: "🐣", name: "병아리 도장",   bossIco: "🐥", bossTitle: "병아리 대장" },
+  { grade: "초급", tier: "easy",   ico: "🐰", name: "토끼 수련장",   bossIco: "🐇", bossTitle: "토끼 수련관장" },
+  { grade: "초급", tier: "easy",   ico: "🐱", name: "고양이 입문",   bossIco: "🐈", bossTitle: "초급 고양이 사범" },
+  { grade: "중급", tier: "medium", ico: "🐶", name: "강아지 정석",   bossIco: "🦮", bossTitle: "중급 정석 수호자" },
+  { grade: "중급", tier: "medium", ico: "🦊", name: "여우 전략가",   bossIco: "🦊", bossTitle: "50단계 여우 책사" },
+  { grade: "중급", tier: "medium", ico: "🐻", name: "곰돌이 기사",   bossIco: "🐻‍❄️", bossTitle: "중급 기사단장" },
+  { grade: "중급", tier: "medium", ico: "🐼", name: "판다 사범",     bossIco: "🥋", bossTitle: "중급 졸업 사범" },
+  { grade: "상급", tier: "hard",   ico: "🐺", name: "늑대 고수",     bossIco: "🌙", bossTitle: "상급 늑대 군주" },
+  { grade: "상급", tier: "hard",   ico: "🦁", name: "사자 달인",     bossIco: "👑", bossTitle: "상급 사자 제왕" },
+  { grade: "상급", tier: "hard",   ico: "🐉", name: "천년용 전설",   bossIco: "🐉", bossTitle: "100단계 오목의 신" },
+];
+
+export const OMOK_MISSION_STAGES = Array.from({ length: 100 }, (_, idx) => {
+  const stage = idx + 1;
+  const chIdx = Math.floor(idx / 10);
+  const subNo = (idx % 10) + 1;
+  const ch = OMOK_CHAPTER_THEMES[chIdx];
+  const isBoss = subNo === 10;
+
+  // 1~15단계: 자유룰 / 16~100단계: 렌주룰 정통
+  const rule = stage <= 15 ? "free" : "renju";
+  // 초반 선공 위주 -> 중/상급 선공·후공 교대 도전
+  const playerStone = stage <= 10 ? 1 : stage % 3 === 0 ? 2 : 1;
+
+  let aiCfg;
+  if (stage <= 30) {
+    const t = (stage - 1) / 29;
+    aiCfg = {
+      radius: stage <= 8 ? 1 : 2,
+      defW: +(0.45 + t * 0.47).toFixed(2),
+      blockChance: +(0.55 + t * 0.43).toFixed(2),
+      topK: stage <= 6 ? 6 : stage <= 14 ? 4 : stage <= 22 ? 3 : 2,
+      noise: Math.round(200 - t * 175),
+      depth2: false,
+    };
+  } else if (stage <= 70) {
+    const t = (stage - 31) / 39;
+    const useD2 = stage >= 45;
+    aiCfg = {
+      radius: 2,
+      defW: +(0.93 + t * 0.19).toFixed(2),
+      blockChance: 1.0,
+      topK: 1,
+      noise: Math.round(22 - t * 15),
+      depth2: useD2,
+      depth2Top: useD2 ? Math.round(3 + ((stage - 45) / 25) * 4) : 0,
+      oppLimit: useD2 ? Math.round(8 + ((stage - 45) / 25) * 5) : 0,
+      counterW: useD2 ? +(0.35 + ((stage - 45) / 25) * 0.16).toFixed(2) : 0,
+    };
+  } else {
+    const t = (stage - 71) / 29;
+    aiCfg = {
+      radius: 2,
+      defW: +(1.13 + t * 0.14).toFixed(2),
+      blockChance: 1.0,
+      topK: 1,
+      noise: Math.max(1, Math.round(6 - t * 5)),
+      depth2: true,
+      depth2Top: Math.round(8 + t * 6),
+      oppLimit: Math.round(14 + t * 8),
+      counterW: +(0.52 + t * 0.23).toFixed(2),
+    };
+  }
+
+  const title = isBoss ? ch.bossTitle : `${ch.name} #${subNo}`;
+  const ico = isBoss ? ch.bossIco : ch.ico;
+  const ruleTxt = rule === "renju" ? "렌주룰" : "자유룰";
+  const turnTxt = playerStone === 1 ? "내 선공(흑)" : "내 후공(백)";
+  const aiDesc = aiCfg.depth2 ? `2수 앞 탐색 AI (Lv.${stage})` : `전략 AI (Lv.${stage})`;
+
+  return {
+    stage,
+    chapter: chIdx + 1,
+    grade: ch.grade, // 초급 | 중급 | 상급
+    tier: ch.tier,
+    tierLabel: ch.grade,
+    isBoss,
+    title,
+    ico,
+    rule,
+    playerStone,
+    goal: `${ruleTxt} · ${turnTxt} · ${aiDesc}`,
+    aiCfg,
+  };
+});
+
+const OMOK_MISSION_KEY = "sgame_omok_mission_v1";
+
+export const omokMissionStore = {
+  load() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(OMOK_MISSION_KEY) || "{}");
+      const unlocked = Math.max(1, Math.min(OMOK_MISSION_STAGES.length, Number(raw.unlocked || 1)));
+      const stars = raw.stars && typeof raw.stars === "object" ? raw.stars : {};
+      return { unlocked, stars };
+    } catch (_) {
+      return { unlocked: 1, stars: {} };
+    }
+  },
+  recordWin(stageNo, starsEarned) {
+    const data = this.load();
+    const k = String(stageNo);
+    data.stars[k] = Math.max(Number(data.stars[k] || 0), starsEarned);
+    const nextUnlock = Math.min(OMOK_MISSION_STAGES.length, stageNo + 1);
+    const newlyUnlocked = nextUnlock > data.unlocked;
+    if (newlyUnlocked) data.unlocked = nextUnlock;
+    try {
+      localStorage.setItem(OMOK_MISSION_KEY, JSON.stringify(data));
+    } catch (_) {}
+    return { ...data, newlyUnlocked, nextStage: stageNo < OMOK_MISSION_STAGES.length ? stageNo + 1 : null };
+  },
+};
 
 function omokIn(r, c) {
   return r >= 0 && r < OMOK_SIZE && c >= 0 && c < OMOK_SIZE;
@@ -691,9 +970,10 @@ function omokEvalPoint(board, r, c, stone, rule) {
   }
 }
 
-function omokChooseAiMove(board, aiStone, level, rule) {
+function omokChooseAiMove(board, aiStone, level, rule, aiCfg = null) {
   const opp = aiStone === 1 ? 2 : 1;
-  const cands = omokCandidates(board, 2).filter(
+  const radius = aiCfg?.radius || 2;
+  const cands = omokCandidates(board, radius).filter(
     ([r, c]) => !(rule === "renju" && aiStone === 1 && omokCheckBlackForbidden(board, r, c))
   );
   if (!cands.length) return [7, 7];
@@ -713,29 +993,35 @@ function omokChooseAiMove(board, aiStone, level, rule) {
     board[r][c] = 0;
     if (w) blocks.push([r, c]);
   }
-  if (blocks.length && (level !== "easy" || Math.random() < 0.85)) return blocks[0];
+  const blockChance = aiCfg?.blockChance ?? (level === "easy" ? 0.85 : 1.0);
+  if (blocks.length && (blockChance >= 1 || Math.random() < blockChance)) return blocks[0];
 
-  const defW = level === "easy" ? 0.88 : level === "medium" ? 1.02 : 1.12;
+  const defW = aiCfg?.defW ?? (level === "easy" ? 0.88 : level === "medium" ? 1.02 : 1.12);
+  const noise = aiCfg?.noise ?? 12;
   const scored = cands.map(([r, c]) => {
     const atk = omokEvalPoint(board, r, c, aiStone, rule);
     const dfn = rule === "renju" && opp === 1 && omokCheckBlackForbidden(board, r, c) ? 0 : omokEvalPoint(board, r, c, opp, rule);
-    return [atk * 1.05 + dfn * defW + Math.random() * 12, r, c];
+    return [atk * 1.05 + dfn * defW + Math.random() * noise, r, c];
   });
   scored.sort((a, b) => b[0] - a[0]);
 
-  if (level === "hard" && scored.length > 1 && scored[0][0] < 110000) {
+  const useDepth2 = aiCfg ? Boolean(aiCfg.depth2) : level === "hard";
+  if (useDepth2 && scored.length > 1 && scored[0][0] < 110000) {
+    const topN = aiCfg?.depth2Top || 8;
+    const oppLim = aiCfg?.oppLimit || 14;
+    const counterW = aiCfg?.counterW || 0.55;
     let bestV = -1e18;
     let bestM = [scored[0][1], scored[0][2]];
-    for (const [baseS, r, c] of scored.slice(0, 8)) {
+    for (const [baseS, r, c] of scored.slice(0, topN)) {
       board[r][c] = aiStone;
       let worst = 0;
-      for (const [or, oc] of omokCandidates(board, 1).slice(0, 14)) {
+      for (const [or, oc] of omokCandidates(board, 1).slice(0, oppLim)) {
         if (rule === "renju" && opp === 1 && omokCheckBlackForbidden(board, or, oc)) continue;
         const os = omokEvalPoint(board, or, oc, opp, rule);
         if (os > worst) worst = os;
       }
       board[r][c] = 0;
-      const v = baseS - worst * 0.55;
+      const v = baseS - worst * counterW;
       if (v > bestV) {
         bestV = v;
         bestM = [r, c];
@@ -743,8 +1029,9 @@ function omokChooseAiMove(board, aiStone, level, rule) {
     }
     return bestM;
   }
-  if (level === "easy") {
-    const p = scored[Math.floor(Math.random() * Math.min(4, scored.length))];
+  const topK = aiCfg?.topK ?? (level === "easy" ? 4 : 1);
+  if (topK > 1) {
+    const p = scored[Math.floor(Math.random() * Math.min(topK, scored.length))];
     return [p[1], p[2]];
   }
   return [scored[0][1], scored[0][2]];
@@ -758,7 +1045,10 @@ function omokSerialize(rm) {
     is_local: true,
     mode: "ai",
     ai_level: rm.ai_level,
-    ai_label: OMOK_AI_LABELS[rm.ai_level] || "보통 AI",
+    ai_label: rm.mission_stage ? `${rm.mission_stage.stage}단계 ${rm.mission_stage.title}` : (OMOK_AI_LABELS[rm.ai_level] || "보통 AI"),
+    mission_stage: rm.mission_stage || null,
+    mission_result: rm.mission_result || null,
+    undo_count: rm.undo_count || 0,
     rule: rm.rule,
     status: rm.status,
     board_size: OMOK_SIZE,
@@ -782,10 +1072,14 @@ function omokSerialize(rm) {
 export const localOmok = {
   _rooms: new Map(),
 
-  startAi(user, ai_level = "medium", rule = "renju", player_stone = 1) {
-    const lvl = OMOK_AI_LABELS[ai_level] ? ai_level : "medium";
-    const rl = rule === "free" ? "free" : "renju";
-    const pStone = Number(player_stone) === 2 ? 2 : 1;
+  startAi(user, ai_level = "medium", rule = "renju", player_stone = 1, missionStageNo = null) {
+    const stageMeta =
+      missionStageNo != null
+        ? OMOK_MISSION_STAGES.find((s) => s.stage === Number(missionStageNo)) || OMOK_MISSION_STAGES[0]
+        : null;
+    const lvl = stageMeta ? stageMeta.tier : (OMOK_AI_LABELS[ai_level] ? ai_level : "medium");
+    const rl = stageMeta ? stageMeta.rule : (rule === "free" ? "free" : "renju");
+    const pStone = stageMeta ? stageMeta.playerStone : (Number(player_stone) === 2 ? 2 : 1);
     const code = "LOC" + Math.floor(1000 + Math.random() * 9000);
     const board = Array.from({ length: OMOK_SIZE }, () => Array(OMOK_SIZE).fill(0));
     const moves = [];
@@ -796,10 +1090,15 @@ export const localOmok = {
       turn = 2;
     }
     const me = { nickname: user?.nickname || "나", avatar_emoji: user?.avatar_emoji || "🎯", is_ai: false };
-    const ai = { nickname: OMOK_AI_LABELS[lvl], avatar_emoji: "🤖", is_ai: true };
+    const ai = stageMeta
+      ? { nickname: `${stageMeta.stage}단계 ${stageMeta.title}`, avatar_emoji: stageMeta.ico, is_ai: true }
+      : { nickname: OMOK_AI_LABELS[lvl], avatar_emoji: "🤖", is_ai: true };
     const rm = {
       room_code: code,
       ai_level: lvl,
+      mission_stage: stageMeta,
+      mission_result: null,
+      undo_count: 0,
       rule: rl,
       status: "playing",
       board,
@@ -814,6 +1113,10 @@ export const localOmok = {
     };
     this._rooms.set(code, rm);
     return omokSerialize(rm);
+  },
+
+  startMission(user, stageNo = 1) {
+    return this.startAi(user, "easy", "renju", 1, stageNo);
   },
 
   move(code, row, col) {
@@ -832,12 +1135,23 @@ export const localOmok = {
       rm.status = "finished";
       rm.winner_stone = st;
       rm.win_line = win;
+      if (rm.mission_stage && st === rm.my_stone && !rm.mission_result) {
+        const stars = rm.undo_count === 0 ? 3 : rm.undo_count === 1 ? 2 : 1;
+        const saved = omokMissionStore.recordWin(rm.mission_stage.stage, stars);
+        rm.mission_result = {
+          stage: rm.mission_stage.stage,
+          stars,
+          newlyUnlocked: saved.newlyUnlocked,
+          nextStage: saved.nextStage,
+          unlocked: saved.unlocked,
+        };
+      }
     } else if (rm.moves.length >= OMOK_SIZE * OMOK_SIZE) {
       rm.status = "finished";
       rm.winner_stone = 3;
     } else {
       const aiSt = st === 1 ? 2 : 1;
-      const [ar, ac] = omokChooseAiMove(rm.board, aiSt, rm.ai_level, rm.rule);
+      const [ar, ac] = omokChooseAiMove(rm.board, aiSt, rm.ai_level, rm.rule, rm.mission_stage?.aiCfg || null);
       if (omokIn(ar, ac) && rm.board[ar][ac] === 0) {
         rm.board[ar][ac] = aiSt;
         rm.moves.push({ r: ar, c: ac, stone: aiSt, turn: rm.moves.length + 1 });
@@ -863,6 +1177,7 @@ export const localOmok = {
       const m = rm.moves.pop();
       rm.board[m.r][m.c] = 0;
     }
+    rm.undo_count = (rm.undo_count || 0) + 1;
     return omokSerialize(rm);
   },
 
@@ -882,6 +1197,8 @@ export const localOmok = {
     rm.status = "playing";
     rm.winner_stone = 0;
     rm.win_line = [];
+    rm.mission_result = null;
+    rm.undo_count = 0;
     rm.round_no += 1;
     rm.turn_stone = 1;
     if (rm.my_stone === 2) {
@@ -890,6 +1207,296 @@ export const localOmok = {
       rm.turn_stone = 2;
     }
     return omokSerialize(rm);
+  },
+
+  leave(code) {
+    this._rooms.delete(code);
+  },
+};
+
+// ============================================================================
+// 4. 0ms 빙고 혼자 하기 로컬 AI 엔진 (5×5: 1~25 / 7×7: 1~49 · AI 1~3명 대결)
+// ============================================================================
+const BINGO_MODE_META = {
+  "1line": { label: "1줄 빙고", target: 1 },
+  "2line": { label: "2줄 빙고", target: 2 },
+  "3line": { label: "3줄 빙고", target: 3 },
+  normal: { label: "5줄 빙고", target: 5 },
+  full: { label: "풀빙고", target: 0 },
+};
+
+const BINGO_AI_PROFILES = [
+  { id: "ai_bot_1", nickname: "알파봇", avatar_emoji: "🤖" },
+  { id: "ai_bot_2", nickname: "냥이봇", avatar_emoji: "🐱" },
+  { id: "ai_bot_3", nickname: "판다봇", avatar_emoji: "🐼" },
+];
+
+function bingoTargetLines(mode, size) {
+  if (mode === "full") return size * 2 + 2;
+  const meta = BINGO_MODE_META[mode] || BINGO_MODE_META["3line"];
+  return Math.min(size * 2 + 2, meta.target);
+}
+
+function bingoMakeGrid(size) {
+  const nums = shuffleWith(Array.from({ length: size * size }, (_, i) => i + 1), Math.random);
+  const grid = [];
+  for (let r = 0; r < size; r++) grid.push(nums.slice(r * size, (r + 1) * size));
+  return grid;
+}
+
+function bingoEvalGrid(grid, drawnSet) {
+  const n = grid.length;
+  const lines = [];
+  const winNums = new Set();
+  for (let r = 0; r < n; r++) {
+    if (grid[r].every((v) => drawnSet.has(v))) {
+      lines.push(`row:${r}`);
+      grid[r].forEach((v) => winNums.add(v));
+    }
+  }
+  for (let c = 0; c < n; c++) {
+    let ok = true;
+    for (let r = 0; r < n; r++) if (!drawnSet.has(grid[r][c])) { ok = false; break; }
+    if (ok) {
+      lines.push(`col:${c}`);
+      for (let r = 0; r < n; r++) winNums.add(grid[r][c]);
+    }
+  }
+  let d1 = true, d2 = true;
+  for (let i = 0; i < n; i++) {
+    if (!drawnSet.has(grid[i][i])) d1 = false;
+    if (!drawnSet.has(grid[i][n - 1 - i])) d2 = false;
+  }
+  if (d1) {
+    lines.push("diag:main");
+    for (let i = 0; i < n; i++) winNums.add(grid[i][i]);
+  }
+  if (d2) {
+    lines.push("diag:anti");
+    for (let i = 0; i < n; i++) winNums.add(grid[i][n - 1 - i]);
+  }
+  return { count: lines.length, lines, winNums: Array.from(winNums) };
+}
+
+function bingoChooseAiNumber(grid, drawnSet, aiLevel = "medium") {
+  const n = grid.length;
+  const unmarked = [];
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (!drawnSet.has(grid[r][c])) unmarked.push([r, c, grid[r][c]]);
+    }
+  }
+  if (!unmarked.length) return 1;
+  if (aiLevel === "easy" && Math.random() < 0.55) {
+    return unmarked[Math.floor(Math.random() * unmarked.length)][2];
+  }
+  const scored = unmarked.map(([r, c, num]) => {
+    let score = 0;
+    const scoreLine = (cells) => {
+      let rem = 0;
+      for (const [lr, lc] of cells) if (!drawnSet.has(grid[lr][lc])) rem++;
+      if (rem === 1) score += 1200;
+      else if (rem === 2) score += 160;
+      else if (rem === 3) score += 45;
+      else score += 12;
+    };
+    scoreLine(Array.from({ length: n }, (_, cc) => [r, cc]));
+    scoreLine(Array.from({ length: n }, (_, rr) => [rr, c]));
+    if (r === c) scoreLine(Array.from({ length: n }, (_, i) => [i, i]));
+    if (r + c === n - 1) scoreLine(Array.from({ length: n }, (_, i) => [i, n - 1 - i]));
+    if (r === Math.floor(n / 2) && c === Math.floor(n / 2)) score += 35;
+    score += Math.random() * (aiLevel === "hard" ? 4 : aiLevel === "medium" ? 24 : 80);
+    return [score, num];
+  });
+  scored.sort((a, b) => b[0] - a[0]);
+  return scored[0][1];
+}
+
+function bingoSerializeLocal(rm) {
+  const drawnSet = new Set(rm.drawn_numbers);
+  const me = rm.players[0];
+  const myEval = bingoEvalGrid(me.grid, drawnSet);
+  const curPlayer = rm.status === "playing" ? rm.players[rm.turn_idx % rm.players.length] : null;
+  const modeMeta = BINGO_MODE_META[rm.mode] || BINGO_MODE_META["3line"];
+  const targetLines = bingoTargetLines(rm.mode, rm.board_size);
+  const latest = rm.recent_calls.length ? rm.recent_calls[0] : null;
+
+  return {
+    id: rm.room_code,
+    room_code: rm.room_code,
+    is_local: true,
+    title: `🤖 혼자 하기 AI 빙고 (${rm.board_size}×${rm.board_size})`,
+    host_id: me.user_id,
+    mode: rm.mode,
+    ai_level: rm.ai_level,
+    bot_count: rm.players.length - 1,
+    mode_label: `${rm.board_size}×${rm.board_size} · ${modeMeta.label}`,
+    board_size: rm.board_size,
+    max_number: rm.board_size * rm.board_size,
+    target_lines: targetLines,
+    max_players: rm.players.length,
+    status: rm.status,
+    round_no: rm.round_no,
+    current_turn_user_id: curPlayer ? curPlayer.user_id : "",
+    current_turn_nickname: curPlayer ? curPlayer.nickname : "",
+    is_my_turn: Boolean(curPlayer && curPlayer.user_id === me.user_id),
+    is_ai_turn: Boolean(curPlayer && curPlayer.is_ai),
+    drawn_numbers: rm.drawn_numbers.slice(),
+    latest_number: latest ? latest.number : null,
+    latest_caller: latest ? latest.caller_name : "",
+    recent_calls: rm.recent_calls.slice(0, 8),
+    participants: rm.players.map((p) => {
+      const ev = bingoEvalGrid(p.grid, drawnSet);
+      return {
+        user_id: p.user_id,
+        nickname: p.nickname,
+        avatar_emoji: p.avatar_emoji,
+        is_host: !p.is_ai,
+        is_ai: p.is_ai,
+        is_ready: true,
+        bingo_lines: ev.count,
+        finish_rank: p.finish_rank,
+        is_turn: Boolean(curPlayer && curPlayer.user_id === p.user_id),
+      };
+    }),
+    my_board: me.grid.map((r) => r.slice()),
+    my_marked: rm.drawn_numbers.slice(),
+    my_completed_lines: myEval.lines,
+    my_win_numbers: myEval.winNums,
+    results: rm.results.slice(),
+  };
+}
+
+function bingoApplyPick(rm, picker, chosenNum) {
+  const maxNum = rm.board_size * rm.board_size;
+  if (rm.status !== "playing") throw new Error("진행 중인 빙고 게임이 아닙니다.");
+  if (chosenNum < 1 || chosenNum > maxNum) throw new Error(`1~${maxNum} 사이의 숫자를 선택하세요.`);
+  if (rm.drawn_numbers.includes(chosenNum)) throw new Error(`숫자 ${chosenNum}은(는) 이미 선택되었습니다.`);
+
+  rm.drawn_numbers.push(chosenNum);
+  rm.recent_calls.unshift({ number: chosenNum, caller_name: picker.nickname });
+  const drawnSet = new Set(rm.drawn_numbers);
+  const targetLines = bingoTargetLines(rm.mode, rm.board_size);
+
+  const winners = [];
+  for (const p of rm.players) {
+    const ev = bingoEvalGrid(p.grid, drawnSet);
+    p.bingo_lines = ev.count;
+    if (ev.count >= targetLines) winners.push(p);
+  }
+
+  if (winners.length || rm.drawn_numbers.length >= maxNum) {
+    rm.status = "finished";
+    const sorted = rm.players.slice().sort((a, b) => {
+      const aWin = a.bingo_lines >= targetLines ? 0 : 1;
+      const bWin = b.bingo_lines >= targetLines ? 0 : 1;
+      if (aWin !== bWin) return aWin - bWin;
+      if (b.bingo_lines !== a.bingo_lines) return b.bingo_lines - a.bingo_lines;
+      const aCaller = a.user_id === picker.user_id ? 0 : 1;
+      const bCaller = b.user_id === picker.user_id ? 0 : 1;
+      return aCaller - bCaller;
+    });
+    rm.results = sorted.map((p, idx) => {
+      p.finish_rank = idx + 1;
+      return {
+        user_id: p.user_id,
+        nickname: p.nickname,
+        avatar_emoji: p.avatar_emoji,
+        rank_no: idx + 1,
+        bingo_lines: p.bingo_lines,
+        won: idx === 0,
+      };
+    });
+  } else {
+    rm.turn_idx = (rm.turn_idx + 1) % rm.players.length;
+  }
+}
+
+export const localBingo = {
+  _rooms: new Map(),
+
+  startSolo(user, { board_size = 5, mode = "3line", bot_count = 1, ai_level = "medium" } = {}) {
+    const size = Number(board_size) === 7 ? 7 : 5;
+    const m = BINGO_MODE_META[mode] ? mode : "3line";
+    const bots = Math.max(1, Math.min(3, Number(bot_count) || 1));
+    const lvl = ["easy", "medium", "hard"].includes(ai_level) ? ai_level : "medium";
+    const code = "SOLO" + Math.floor(1000 + Math.random() * 9000);
+    const me = {
+      user_id: user?.id || "local_me",
+      nickname: user?.nickname || "나",
+      avatar_emoji: user?.avatar_emoji || "🎯",
+      is_ai: false,
+      grid: bingoMakeGrid(size),
+      bingo_lines: 0,
+      finish_rank: null,
+    };
+    const players = [me];
+    for (let i = 0; i < bots; i++) {
+      const bp = BINGO_AI_PROFILES[i];
+      players.push({
+        user_id: bp.id,
+        nickname: bp.nickname,
+        avatar_emoji: bp.avatar_emoji,
+        is_ai: true,
+        grid: bingoMakeGrid(size),
+        bingo_lines: 0,
+        finish_rank: null,
+      });
+    }
+    const rm = {
+      room_code: code,
+      board_size: size,
+      mode: m,
+      ai_level: lvl,
+      round_no: 1,
+      status: "playing",
+      players,
+      turn_idx: 0, // 혼자 하기에서는 내가 먼저 첫 숫자를 선택!
+      drawn_numbers: [],
+      recent_calls: [],
+      results: [],
+    };
+    this._rooms.set(code, rm);
+    return bingoSerializeLocal(rm);
+  },
+
+  selectMyNumber(code, num) {
+    const rm = this._rooms.get(code);
+    if (!rm) throw new Error("빙고 게임을 찾을 수 없습니다.");
+    const cur = rm.players[rm.turn_idx % rm.players.length];
+    if (cur.is_ai) throw new Error(`${cur.nickname}의 차례를 기다리는 중입니다.`);
+    bingoApplyPick(rm, cur, Number(num));
+    return bingoSerializeLocal(rm);
+  },
+
+  stepAiTurn(code) {
+    const rm = this._rooms.get(code);
+    if (!rm || rm.status !== "playing") return rm ? bingoSerializeLocal(rm) : null;
+    const cur = rm.players[rm.turn_idx % rm.players.length];
+    if (!cur.is_ai) return bingoSerializeLocal(rm);
+    const drawnSet = new Set(rm.drawn_numbers);
+    const chosen = bingoChooseAiNumber(cur.grid, drawnSet, rm.ai_level);
+    bingoApplyPick(rm, cur, chosen);
+    return bingoSerializeLocal(rm);
+  },
+
+  restart(code, nextSize = null, nextMode = null) {
+    const rm = this._rooms.get(code);
+    if (!rm) throw new Error("빙고 게임을 찾을 수 없습니다.");
+    if (nextSize === 5 || nextSize === 7) rm.board_size = nextSize;
+    if (nextMode && BINGO_MODE_META[nextMode]) rm.mode = nextMode;
+    rm.round_no += 1;
+    rm.status = "playing";
+    rm.turn_idx = 0;
+    rm.drawn_numbers = [];
+    rm.recent_calls = [];
+    rm.results = [];
+    for (const p of rm.players) {
+      p.grid = bingoMakeGrid(rm.board_size);
+      p.bingo_lines = 0;
+      p.finish_rank = null;
+    }
+    return bingoSerializeLocal(rm);
   },
 
   leave(code) {
