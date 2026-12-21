@@ -2182,3 +2182,647 @@ html[data-theme="dark"] .bingo-3d-scene.is-3d .bingo-board-slab {
   50% { transform: rotateY(180deg) scale(1.12); }
   100% { transform: rotateY(360deg) scale(0.96); }
 }
+
+
+/* ==========================================================================
+   V6.0 — 인게임 핀치 줌(스도쿠·오목·빙고 공용) & 캔디 로드맵 레벨 어드벤처
+   ========================================================================== */
+
+/* --- 1. 공통 보드 확대/축소 컨트롤 바 & 뷰포트 --- */
+.board-zoom-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 9px;
+  margin-bottom: 6px;
+  border-radius: 12px;
+  background: var(--bg-soft);
+  border: 1.5px solid var(--border);
+}
+.zoom-bar-hint {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.zoom-bar-hint small {
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 10px;
+}
+.zoom-bar-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.zoom-pill-btn,
+.zoom-pill-pct {
+  border: 1.5px solid var(--border);
+  border-bottom-width: 2.5px;
+  background: var(--bg-elev);
+  color: var(--text);
+  border-radius: 9px;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+  line-height: 1.25;
+  transition: transform 0.1s, background 0.15s, border-color 0.15s;
+}
+.zoom-pill-btn:active,
+.zoom-pill-pct:active {
+  transform: translateY(1px);
+}
+.zoom-pill-pct {
+  min-width: 48px;
+  text-align: center;
+  font-family: var(--font-display);
+}
+.zoom-pill-pct.active {
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+  border-color: #0369a1;
+  color: #fff;
+}
+
+.board-zoom-viewport {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  touch-action: pan-y;
+  user-select: none;
+  transition: box-shadow 0.2s ease;
+}
+.board-zoom-viewport.is-zoomed {
+  touch-action: none;
+  cursor: grab;
+  box-shadow: inset 0 0 0 2px rgba(14, 165, 233, 0.45), 0 6px 18px rgba(14, 165, 233, 0.18);
+  background: rgba(14, 165, 233, 0.05);
+}
+.board-zoom-viewport.is-zoomed:active {
+  cursor: grabbing;
+}
+.board-zoom-content {
+  transform-origin: center center;
+  will-change: transform;
+}
+
+/* --- 2. 캔디 어드벤처 상단 프로필 HUD & 캐릭터 액자 --- */
+.candy-adventure-shell {
+  border-radius: 22px;
+  overflow: hidden;
+  border: 2.5px solid #f9a8d4;
+  background: linear-gradient(180deg, #ffd6e8 0%, #fbcfe8 14%, #bae6fd 44%, #f5d0fe 100%);
+  box-shadow: 0 8px 24px rgba(190, 24, 93, 0.18), inset 0 2px 0 rgba(255, 255, 255, 0.85);
+  margin-bottom: 10px;
+}
+html[data-theme="dark"] .candy-adventure-shell {
+  border-color: #be185d;
+  background: linear-gradient(180deg, #4a1942 0%, #2e1a47 35%, #172554 100%);
+}
+
+.candy-hud-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 9px 11px;
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 240, 247, 0.96),
+    rgba(255, 240, 247, 0.96) 12px,
+    rgba(252, 222, 237, 0.96) 12px,
+    rgba(252, 222, 237, 0.96) 24px
+  );
+  border-bottom: 3px solid #f472b6;
+  box-shadow: 0 3px 10px rgba(219, 39, 119, 0.15);
+}
+html[data-theme="dark"] .candy-hud-top {
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(59, 18, 54, 0.95),
+    rgba(59, 18, 54, 0.95) 12px,
+    rgba(44, 14, 43, 0.95) 12px,
+    rgba(44, 14, 43, 0.95) 24px
+  );
+  border-bottom-color: #db2777;
+}
+
+.candy-stat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #fff5f9;
+  border: 2px solid #f9a8d4;
+  box-shadow: 0 2px 0 rgba(190, 24, 93, 0.18);
+  font-weight: 900;
+  font-size: 12px;
+  color: #831843;
+}
+html[data-theme="dark"] .candy-stat-pill {
+  background: rgba(30, 20, 45, 0.9);
+  border-color: #ec4899;
+  color: #fce7f3;
+}
+.candy-stat-pill .c-heart {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #ff5d9e 0%, #e11d48 100%);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+  box-shadow: 0 2px 4px rgba(225, 29, 72, 0.35);
+}
+
+/* 캐릭터 초상화 액자 6종 테마 */
+.candy-avatar-frame {
+  position: relative;
+  width: 54px;
+  height: 54px;
+  border-radius: 15px;
+  padding: 4px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: transform 0.15s cubic-bezier(.22, 1.5, .36, 1);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.22);
+}
+.candy-avatar-frame:hover {
+  transform: scale(1.07);
+}
+.candy-avatar-frame:active {
+  transform: scale(0.96);
+}
+.candy-avatar-inner {
+  width: 100%;
+  height: 100%;
+  border-radius: 11px;
+  background: radial-gradient(circle at 35% 30%, #fffdf9 0%, #fde68a 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  line-height: 1;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.15);
+}
+.candy-avatar-badge {
+  position: absolute;
+  bottom: -4px;
+  left: -4px;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #22c55e;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
+}
+
+.frame-mint-candy {
+  background: repeating-linear-gradient(45deg, #22c55e, #22c55e 6px, #bbf7d0 6px, #bbf7d0 12px);
+  border: 2.5px solid #15803d;
+}
+.frame-pink-sugar {
+  background: repeating-linear-gradient(45deg, #ec4899, #ec4899 6px, #fbcfe8 6px, #fbcfe8 12px);
+  border: 2.5px solid #be185d;
+}
+.frame-gold-crown {
+  background: linear-gradient(135deg, #fef08a 0%, #f59e0b 55%, #b45309 100%);
+  border: 2.5px solid #92400e;
+}
+.frame-ice-crystal {
+  background: linear-gradient(135deg, #e0f2fe 0%, #38bdf8 55%, #0284c7 100%);
+  border: 2.5px solid #0369a1;
+}
+.frame-neon-violet {
+  background: linear-gradient(135deg, #e9d5ff 0%, #a855f7 55%, #6d28d9 100%);
+  border: 2.5px solid #581c87;
+}
+.frame-rainbow-pop {
+  background: conic-gradient(#ff6b6b, #ffd93d, #6bcb77, #4d96ff, #c77dff, #ff6b6b);
+  border: 2.5px solid #ffffff;
+}
+
+.candy-gear-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid #be185d;
+  background: linear-gradient(180deg, #ff6fae 0%, #db2777 100%);
+  color: #fff;
+  font-size: 16px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 0 #9d174d;
+}
+.candy-gear-btn:active {
+  transform: translateY(1.5px);
+}
+
+/* --- 3. 캐릭터 & 액자 설정 패널 --- */
+.char-customizer-panel {
+  margin: 10px;
+  padding: 12px;
+  border-radius: 18px;
+  background: rgba(255, 253, 248, 0.96);
+  border: 2.5px solid #f472b6;
+  box-shadow: 0 8px 22px rgba(131, 24, 67, 0.2);
+}
+html[data-theme="dark"] .char-customizer-panel {
+  background: rgba(19, 27, 49, 0.96);
+  border-color: #ec4899;
+}
+.char-pick-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 8px 0 10px;
+}
+.char-pick-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 7px 4px;
+  border-radius: 12px;
+  border: 2px solid var(--border);
+  background: var(--bg-elev);
+  color: var(--text);
+  cursor: pointer;
+  transition: all 0.12s;
+}
+.char-pick-item.active {
+  border-color: #ec4899;
+  background: rgba(236, 72, 153, 0.14);
+  box-shadow: 0 0 0 2px rgba(236, 72, 153, 0.25);
+  transform: translateY(-1px);
+}
+.char-pick-item .cp-emo {
+  font-size: 23px;
+  line-height: 1.1;
+}
+.char-pick-item .cp-name {
+  font-size: 10px;
+  font-weight: 900;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.frame-pick-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 6px 0 10px;
+}
+.frame-pick-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 11px;
+  border: 2px solid var(--border);
+  background: var(--bg-elev);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.frame-pick-btn.active {
+  border-color: #16a34a;
+  background: rgba(34, 197, 94, 0.14);
+}
+.frame-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+/* --- 4. 한 계단씩 올라가는 S자 캔디 로드맵 뷰포트 --- */
+.candy-map-wrap {
+  position: relative;
+}
+.candy-map-scroll {
+  position: relative;
+  height: 430px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scroll-behavior: smooth;
+  scrollbar-width: thin;
+}
+.candy-map-stage {
+  position: relative;
+  width: 100%;
+  min-height: 980px;
+}
+.candy-road-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* 상단 선물 머신 성채 장식 */
+.candy-castle-banner {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffffff 0%, #ffe4f1 100%);
+  border: 2.5px solid #f472b6;
+  box-shadow: 0 6px 16px rgba(190, 24, 93, 0.22);
+  font-weight: 900;
+  font-size: 12px;
+  color: #9d174d;
+  white-space: nowrap;
+}
+
+/* 좌우 플로팅 사이드 퀵 배지 (이미지 양옆 아이콘 감성) */
+.candy-side-dock {
+  position: absolute;
+  top: 66px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.candy-side-dock.left { left: 8px; }
+.candy-side-dock.right { right: 8px; }
+
+.candy-side-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  padding: 6px 3px;
+  border-radius: 15px;
+  border: 2px solid #ffffff;
+  background: linear-gradient(180deg, #60a5fa 0%, #2563eb 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 10px rgba(30, 64, 175, 0.32);
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1.15;
+  text-align: center;
+}
+.candy-side-btn.pink {
+  background: linear-gradient(180deg, #f472b6 0%, #db2777 100%);
+  box-shadow: 0 4px 10px rgba(190, 24, 93, 0.3);
+}
+.candy-side-btn.gold {
+  background: linear-gradient(180deg, #fbbf24 0%, #d97706 100%);
+  box-shadow: 0 4px 10px rgba(180, 83, 9, 0.3);
+}
+.candy-side-btn .cs-ico {
+  font-size: 19px;
+  line-height: 1.1;
+  margin-bottom: 2px;
+}
+.candy-side-btn:active {
+  transform: scale(0.95);
+}
+
+/* 길 위 각 계단 노드 버튼 */
+.candy-step-anchor {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.candy-node-btn {
+  position: relative;
+  width: 52px;
+  height: 48px;
+  border-radius: 50%;
+  border: 3px solid #fff5f9;
+  background: radial-gradient(circle at 35% 28%, #ffb6d9 0%, #f472b6 60%, #db2777 100%);
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 16px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow:
+    0 5px 0 #be185d,
+    0 8px 14px rgba(131, 24, 67, 0.28),
+    inset 0 3px 3px rgba(255, 255, 255, 0.65);
+  transition: transform 0.14s cubic-bezier(.22, 1.5, .36, 1);
+}
+.candy-node-btn:hover {
+  transform: translateY(-2px) scale(1.05);
+}
+.candy-node-btn:active {
+  transform: translateY(2px);
+}
+
+/* 클리어한 지난 계단 */
+.candy-node-btn.is-cleared {
+  background: radial-gradient(circle at 35% 28%, #fde68a 0%, #f59e0b 65%, #d97706 100%);
+  box-shadow:
+    0 4px 0 #b45309,
+    0 7px 12px rgba(146, 64, 14, 0.26),
+    inset 0 3px 3px rgba(255, 255, 255, 0.75);
+  color: #451a03;
+}
+
+/* 현재 내 도전 레벨 (이미지 하단 대형 핫핑크 원형 버튼 + 흰색 파동 링!) */
+.candy-node-btn.is-current {
+  width: 68px;
+  height: 64px;
+  font-size: 20px;
+  border-width: 4px;
+  border-color: #ffffff;
+  background: radial-gradient(circle at 32% 26%, #ff5ca8 0%, #e11d74 58%, #9d174d 100%);
+  box-shadow:
+    0 6px 0 #831843,
+    0 0 0 6px rgba(255, 255, 255, 0.52),
+    0 12px 24px rgba(225, 29, 116, 0.5),
+    inset 0 4px 5px rgba(255, 255, 255, 0.75);
+  animation: currentNodePulse 1.6s infinite ease-in-out;
+  z-index: 6;
+}
+@keyframes currentNodePulse {
+  0%, 100% {
+    box-shadow:
+      0 6px 0 #831843,
+      0 0 0 5px rgba(255, 255, 255, 0.45),
+      0 12px 22px rgba(225, 29, 116, 0.45),
+      inset 0 4px 5px rgba(255, 255, 255, 0.75);
+  }
+  50% {
+    box-shadow:
+      0 6px 0 #831843,
+      0 0 0 11px rgba(255, 255, 255, 0.78),
+      0 14px 28px rgba(225, 29, 116, 0.65),
+      inset 0 4px 5px rgba(255, 255, 255, 0.85);
+  }
+}
+
+/* 선택된 노드 포커스 링 */
+.candy-node-btn.is-selected:not(.is-current) {
+  outline: 3.5px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+/* 하드 챌린지 노드 (이미지 속 보라/파란 해골 마커 감성) */
+.candy-node-btn.kind-hard:not(.is-current):not(.is-cleared) {
+  background: radial-gradient(circle at 35% 28%, #d8b4fe 0%, #9333ea 62%, #6b21a8 100%);
+  box-shadow:
+    0 5px 0 #581c87,
+    0 8px 14px rgba(88, 28, 135, 0.32),
+    inset 0 3px 3px rgba(255, 255, 255, 0.6);
+}
+/* 10단위 보스 관문 노드 */
+.candy-node-btn.kind-boss:not(.is-current):not(.is-cleared) {
+  width: 58px;
+  height: 54px;
+  background: radial-gradient(circle at 35% 28%, #93c5fd 0%, #2563eb 60%, #1e3a8a 100%);
+  box-shadow:
+    0 5px 0 #172554,
+    0 8px 16px rgba(30, 58, 138, 0.38),
+    inset 0 3px 3px rgba(255, 255, 255, 0.7);
+}
+
+.candy-node-crest {
+  position: absolute;
+  top: -13px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 16px;
+  line-height: 1;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.28));
+  pointer-events: none;
+}
+
+.candy-node-Locked {
+  opacity: 0.92;
+}
+
+.candy-node-stars {
+  margin-top: 2px;
+  font-size: 10px;
+  line-height: 1;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #b45309;
+  font-weight: 900;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+}
+
+/* 현재 레벨 옆에 서 있는 내 캐릭터 액자 토큰! */
+.map-player-token {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 10px);
+  transform: translateY(-54%);
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: charFloatBounce 1.8s infinite ease-in-out;
+}
+.map-player-token.place-right {
+  right: auto;
+  left: calc(100% + 10px);
+}
+.map-player-name {
+  margin-top: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #15803d;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.25);
+}
+@keyframes charFloatBounce {
+  0%, 100% { transform: translateY(-54%); }
+  50% { transform: translateY(-64%); }
+}
+
+/* 길 옆 귀여운 라이벌/친구 목표 액자 장식 */
+.map-friend-deco {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 8px);
+  transform: translateY(-50%);
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #fde047, #f472b6);
+  border: 2px solid #ffffff;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 19px;
+  pointer-events: none;
+}
+.map-friend-deco.left-side {
+  left: auto;
+  right: calc(100% + 8px);
+}
+
+.candy-nav-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 10px;
+  background: rgba(255, 255, 255, 0.78);
+  border-top: 1.5px solid rgba(244, 114, 182, 0.45);
+}
+html[data-theme="dark"] .candy-nav-strip {
+  background: rgba(15, 23, 42, 0.82);
+}
+
+.candy-stage-dock {
+  padding: 10px 12px 12px;
+  background: rgba(255, 253, 248, 0.95);
+  border-top: 2px solid #f9a8d4;
+}
+html[data-theme="dark"] .candy-stage-dock {
+  background: rgba(19, 27, 49, 0.95);
+  border-top-color: #be185d;
+}
+.btn-candy-play {
+  background: linear-gradient(180deg, #ff5ca8 0%, #e11d74 100%) !important;
+  border-color: #9d174d !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 0 #831843, 0 8px 18px rgba(225, 29, 116, 0.35) !important;
+  font-size: 15px !important;
+  font-weight: 900 !important;
+}

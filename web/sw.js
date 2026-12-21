@@ -3,7 +3,7 @@
  * - 한 번 접속하면 모든 JS/CSS/이미지를 기기에 저장해 재방문 시 0.1초 즉시 실행!
  * - 터널 끊김/오프라인 상태에서도 스도쿠(혼자/데일리)와 15×15 동물 오목 AI가 정상 작동!
  */
-const CACHE_NAME = "sudoku-bingo-lucky-v25";
+const CACHE_NAME = "sudoku-bingo-lucky-v26";
 const SHELL_ASSETS = [
   "/",
   "/manifest.json",

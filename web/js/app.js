@@ -3,14 +3,14 @@
  * - 공통 프로필/회원가입/로그인/초대 링크 게스트 자동 입장
  * - 5대 메인 탭 라우팅 (SUDOKU / BINGO / LUCKY / FRIENDS / RANKING)
  */
-import { api, copyTextReliable, esc, getToken, onAuthRefresh, setPublicOrigin, setToken, shareOrCopyLink } from "./api.js?v=25";
-import { sfx } from "./sound.js?v=25";
-import { enterSudokuRoom, renderSudokuView } from "./views/sudokuView.js?v=25";
-import { enterOmokRoom, renderOmokView } from "./views/omokView.js?v=25";
-import { enterBingoRoom, renderBingoView } from "./views/bingoView.js?v=25";
-import { enterLuckyRoom, renderLuckyView } from "./views/luckyView.js?v=25";
-import { renderFriendsView } from "./views/friendsView.js?v=25";
-import { renderRankingView } from "./views/rankingView.js?v=25";
+import { api, copyTextReliable, esc, getToken, onAuthRefresh, setPublicOrigin, setToken, shareOrCopyLink } from "./api.js?v=26";
+import { sfx } from "./sound.js?v=26";
+import { enterSudokuRoom, renderSudokuView } from "./views/sudokuView.js?v=26";
+import { enterOmokRoom, renderOmokView } from "./views/omokView.js?v=26";
+import { enterBingoRoom, renderBingoView } from "./views/bingoView.js?v=26";
+import { enterLuckyRoom, renderLuckyView } from "./views/luckyView.js?v=26";
+import { renderFriendsView } from "./views/friendsView.js?v=26";
+import { renderRankingView } from "./views/rankingView.js?v=26";
 
 const state = {
   tab: "sudoku",

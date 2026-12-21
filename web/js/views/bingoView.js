@@ -4,9 +4,10 @@
  *    - 👥 친구와 대결 (2~4명 실시간 턴제 멀티플레이)
  *    - 📋 빙고 기록
  */
-import { api, buildInviteLink, connectRoomWS, esc, shareOrCopyLink } from "../api.js?v=25";
-import { localBingo } from "../localEngine.js?v=25";
-import { launchConfetti, sfx } from "../sound.js?v=25";
+import { api, buildInviteLink, connectRoomWS, esc, shareOrCopyLink } from "../api.js?v=26";
+import { bindBoardZoom, ensureZoomState, renderBoardZoomBar, resetZoomState, wrapBoardZoomViewport } from "../boardZoom.js?v=26";
+import { localBingo } from "../localEngine.js?v=26";
+import { launchConfetti, sfx } from "../sound.js?v=26";
 
 function clearBingoAiTimer(st) {
   if (st.aiTurnTimer) {
@@ -436,6 +437,7 @@ export function enterBingoRoom(rm, root, ctx) {
   if (st.wsClose) st.wsClose();
   st.wsClose = null;
   clearBingoAiTimer(st);
+  resetZoomState(st);
   st.room = rm;
   st.lastDrawn = rm.latest_number;
 
@@ -568,7 +570,7 @@ function renderBingoRoom(root, ctx) {
           : ""
       }
 
-      <!-- 내 N×N 3D 입체 빙고판 (내 차례에 터치해서 숫자 선택!) -->
+      <!-- 내 N×N 3D 입체 빙고판 (두 손가락 핀치 확대·축소 + 터치 숫자 선택!) -->
       ${
         r.my_board
           ? `
@@ -577,22 +579,26 @@ function renderBingoRoom(root, ctx) {
             <h3 class="card-title">🧊 내 ${size}×${size} 빙고판 (1~${maxNum})</h3>
             <span class="badge b-green">${(r.my_completed_lines || []).length} / ${r.target_lines}줄</span>
           </div>
-          <div class="bingo-3d-scene ${is3d ? "is-3d" : ""}" id="bingo3dScene">
-            <div class="bingo-board-slab">
-              <div class="bingo-grid size-${size}">
-                ${r.my_board
-                  .flat()
-                  .map((num) => {
-                    const isMarked = markedSet.has(num);
-                    const isWinLine = winNumSet.has(num);
-                    const isFresh = st.lastPickedNum === num && isMarked;
-                    const clickable = isMyTurn && !isMarked;
-                    return `<button class="bingo-cell ${isMarked ? "marked" : ""} ${isWinLine ? "bingo-line-win" : ""} ${isFresh ? "bingo-flip-pop" : ""} ${clickable ? "clickable-turn" : ""}" data-bnum="${num}" ${isMarked ? "disabled" : ""}>${num}</button>`;
-                  })
-                  .join("")}
-              </div>
-            </div>
-          </div>
+          ${renderBoardZoomBar(ensureZoomState(st), "빙고판 확대/축소")}
+          ${wrapBoardZoomViewport(
+            `<div class="bingo-3d-scene ${is3d ? "is-3d" : ""}" id="bingo3dScene">
+               <div class="bingo-board-slab">
+                 <div class="bingo-grid size-${size}">
+                   ${r.my_board
+                     .flat()
+                     .map((num) => {
+                       const isMarked = markedSet.has(num);
+                       const isWinLine = winNumSet.has(num);
+                       const isFresh = st.lastPickedNum === num && isMarked;
+                       const clickable = isMyTurn && !isMarked;
+                       return `<button class="bingo-cell ${isMarked ? "marked" : ""} ${isWinLine ? "bingo-line-win" : ""} ${isFresh ? "bingo-flip-pop" : ""} ${clickable ? "clickable-turn" : ""}" data-bnum="${num}" ${isMarked ? "disabled" : ""}>${num}</button>`;
+                     })
+                     .join("")}
+                 </div>
+               </div>
+             </div>`,
+            ensureZoomState(st)
+          )}
         </div>`
           : ""
       }
@@ -757,6 +763,10 @@ function renderBingoRoom(root, ctx) {
       }
     });
   });
+
+  if (r.my_board) {
+    bindBoardZoom(root, st);
+  }
 
   if (r.is_local && r.status === "playing" && r.is_ai_turn) {
     scheduleLocalBingoAiTurn(root, ctx);

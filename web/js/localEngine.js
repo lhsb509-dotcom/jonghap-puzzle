@@ -53,52 +53,142 @@ const SDK_ITEMS = {
 const SDK_ITEM_KEYS = Object.keys(SDK_ITEMS);
 
 const SDK_CHAPTER_THEMES = [
-  { grade: "초급", tier: "easy",   ico: "🌱", name: "새싹 입문",    bossIco: "🌿", bossTitle: "초급 1관문 마스터" },
-  { grade: "초급", tier: "easy",   ico: "🍀", name: "클로버 훈련",  bossIco: "🌼", bossTitle: "초급 2관문 수호자" },
-  { grade: "초급", tier: "easy",   ico: "🔹", name: "초급 완성",    bossIco: "💠", bossTitle: "초급 졸업 시험" },
-  { grade: "중급", tier: "medium", ico: "🧭", name: "논리 탐험",    bossIco: "⚡", bossTitle: "중급 1관문 돌파" },
-  { grade: "중급", tier: "medium", ico: "🔎", name: "패턴 추론",    bossIco: "🏅", bossTitle: "50단계 하프 마스터" },
-  { grade: "중급", tier: "medium", ico: "✨", name: "심화 전략",    bossIco: "🌟", bossTitle: "중급 3관문 시험" },
-  { grade: "중급", tier: "medium", ico: "🎯", name: "중급 완성",    bossIco: "🎖️", bossTitle: "중급 졸업 시험" },
-  { grade: "상급", tier: "hard",   ico: "🔥", name: "상급 도약",    bossIco: "🧊", bossTitle: "상급 1관문 챔피언" },
-  { grade: "상급", tier: "expert", ico: "💎", name: "마스터 시련",  bossIco: "👑", bossTitle: "상급 2관문 제왕" },
-  { grade: "상급", tier: "expert", ico: "🏆", name: "전설의 정상",  bossIco: "🐉", bossTitle: "100단계 그랜드마스터" },
+  { grade: "초급", tier: "easy",   ico: "🌱", name: "새싹 산책로",    bossIco: "🎁", bossTitle: "새싹 선물 관문" },
+  { grade: "초급", tier: "easy",   ico: "🍬", name: "캔디 언덕",      bossIco: "🍭", bossTitle: "캔디 언덕 수호자" },
+  { grade: "초급", tier: "easy",   ico: "🍀", name: "클로버 마을",    bossIco: "💠", bossTitle: "초급 졸업 관문" },
+  { grade: "중급", tier: "medium", ico: "🧭", name: "슈가 협곡",      bossIco: "⚡", bossTitle: "슈가 협곡 돌파" },
+  { grade: "중급", tier: "medium", ico: "🧁", name: "크림 타워",      bossIco: "🏅", bossTitle: "크림 타워 마스터" },
+  { grade: "중급", tier: "medium", ico: "✨", name: "별사탕 다리",    bossIco: "🌟", bossTitle: "별사탕 수호자" },
+  { grade: "중급", tier: "medium", ico: "🎯", name: "초콜릿 성벽",    bossIco: "🎖️", bossTitle: "중급 졸업 관문" },
+  { grade: "상급", tier: "hard",   ico: "🔥", name: "루비 왕국",      bossIco: "🧊", bossTitle: "루비 왕국 챔피언" },
+  { grade: "상급", tier: "expert", ico: "💎", name: "크리스탈 궁전",  bossIco: "👑", bossTitle: "크리스탈 제왕" },
+  { grade: "상급", tier: "expert", ico: "🏆", name: "천공의 정상",    bossIco: "🐉", bossTitle: "그랜드마스터 관문" },
 ];
 
-export const SUDOKU_MISSION_STAGES = Array.from({ length: 100 }, (_, idx) => {
-  const stage = idx + 1;
-  const chIdx = Math.floor(idx / 10);
+export const SUDOKU_CHARACTERS = [
+  { id: "candy_kid",  emoji: "😄", badge: "⭐", name: "캔디 스마일",     title: "명랑 모험가" },
+  { id: "sweet_girl", emoji: "👧", badge: "🎀", name: "슈가 소녀",       title: "달콤 퍼즐러" },
+  { id: "cat",        emoji: "🐱", badge: "🐾", name: "초코 냥이",       title: "날쌘 추론가" },
+  { id: "rabbit",     emoji: "🐰", badge: "🥕", name: "크림 토끼",       title: "점프 대장" },
+  { id: "fox",        emoji: "🦊", badge: "✨", name: "카라멜 여우",     title: "천재 전략가" },
+  { id: "panda",      emoji: "🐼", badge: "🎋", name: "밀크 판다",       title: "느긋한 고수" },
+  { id: "bear",       emoji: "🐻", badge: "🍯", name: "허니 곰돌이",     title: "든든한 수호자" },
+  { id: "chick",      emoji: "🐥", badge: "🌼", name: "레몬 병아리",     title: "행운의 요정" },
+  { id: "unicorn",    emoji: "🦄", badge: "🌈", name: "유니콘 스타",     title: "환상의 마스터" },
+  { id: "wizard",     emoji: "🧙", badge: "🔮", name: "별빛 마법사",     title: "숫자 연금술사" },
+  { id: "royal",      emoji: "👸", badge: "👑", name: "로열 프린세스",   title: "왕국 챔피언" },
+  { id: "dragon",     emoji: "🐉", badge: "🔥", name: "젤리 드래곤",     title: "전설의 정복자" },
+];
+
+export const SUDOKU_FRAMES = [
+  { id: "mint_candy",  name: "민트 캔디",     cls: "frame-mint-candy" },
+  { id: "pink_sugar",  name: "핑크 슈가",     cls: "frame-pink-sugar" },
+  { id: "gold_crown",  name: "골드 크라운",   cls: "frame-gold-crown" },
+  { id: "ice_crystal", name: "크리스탈 블루", cls: "frame-ice-crystal" },
+  { id: "neon_violet", name: "네온 퍼플",     cls: "frame-neon-violet" },
+  { id: "rainbow_pop", name: "레인보우 팝",   cls: "frame-rainbow-pop" },
+];
+
+const SDK_CHAR_KEY = "sgame_sudoku_char_v1";
+
+export const sudokuCharacterStore = {
+  load() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(SDK_CHAR_KEY) || "{}");
+      const charObj = SUDOKU_CHARACTERS.find((c) => c.id === raw.charId) || SUDOKU_CHARACTERS[0];
+      const frameObj = SUDOKU_FRAMES.find((f) => f.id === raw.frameId) || SUDOKU_FRAMES[0];
+      const customName = typeof raw.customName === "string" ? raw.customName.slice(0, 14) : "";
+      return {
+        charId: charObj.id,
+        frameId: frameObj.id,
+        customName,
+        char: charObj,
+        frame: frameObj,
+      };
+    } catch (_) {
+      return {
+        charId: SUDOKU_CHARACTERS[0].id,
+        frameId: SUDOKU_FRAMES[0].id,
+        customName: "",
+        char: SUDOKU_CHARACTERS[0],
+        frame: SUDOKU_FRAMES[0],
+      };
+    }
+  },
+  save(patch = {}) {
+    const cur = this.load();
+    const next = {
+      charId: patch.charId || cur.charId,
+      frameId: patch.frameId || cur.frameId,
+      customName: patch.customName !== undefined ? String(patch.customName || "").trim().slice(0, 14) : cur.customName,
+    };
+    try {
+      localStorage.setItem(SDK_CHAR_KEY, JSON.stringify(next));
+    } catch (_) {}
+    return this.load();
+  },
+};
+
+export function getSudokuStageMeta(stageNo = 1) {
+  const stage = Math.max(1, Math.floor(Number(stageNo) || 1));
+  const idx = stage - 1;
+  const chapter = Math.floor(idx / 10) + 1;
   const subNo = (idx % 10) + 1;
-  const ch = SDK_CHAPTER_THEMES[chIdx];
+  const ch = SDK_CHAPTER_THEMES[(chapter - 1) % SDK_CHAPTER_THEMES.length];
+  const worldCycle = Math.floor((chapter - 1) / SDK_CHAPTER_THEMES.length);
   const isBoss = subNo === 10;
+  const isHard = subNo === 5 || subNo === 8;
+  const nodeKind = isBoss ? "boss" : isHard ? "hard" : "normal";
 
   let blanks;
+  let grade;
+  let tier;
   if (stage <= 30) {
-    // 초급 1~30: 빈칸 20 -> 36
+    grade = "초급";
+    tier = "easy";
     blanks = Math.round(20 + ((stage - 1) / 29) * 16);
   } else if (stage <= 70) {
-    // 중급 31~70: 빈칸 37 -> 49
+    grade = "중급";
+    tier = "medium";
     blanks = Math.round(37 + ((stage - 31) / 39) * 12);
-  } else {
-    // 상급 71~100: 빈칸 50 -> 57 (0ms 유일해 검증 보장 극한 난이도)
+  } else if (stage <= 100) {
+    grade = "상급";
+    tier = stage <= 85 ? "hard" : "expert";
     blanks = Math.round(50 + ((stage - 71) / 29) * 7);
+  } else {
+    // 101레벨 이후 무한 확장 월드: 캔디크러쉬형 웨이브 리듬 (일반 48~52 -> 하드 54~55 -> 보스 57)
+    grade = `마스터 W${worldCycle + 1}`;
+    tier = isBoss || isHard ? "expert" : "hard";
+    const waveOffsets = [48, 49, 50, 51, 54, 49, 51, 55, 53, 57];
+    blanks = waveOffsets[subNo - 1];
   }
+  if (isHard && stage <= 90) blanks = Math.min(56, blanks + 2);
+  if (isBoss && stage <= 95) blanks = Math.min(57, blanks + 3);
 
-  const maxMistakes = stage <= 20 ? 3 : stage <= 60 ? 2 : stage <= 90 ? 1 : 0;
-  const maxHints = stage <= 15 ? 3 : stage <= 45 ? 2 : stage <= 80 ? 1 : 0;
-  const targetSec = Math.round(210 + (stage - 1) * 7);
-  const title = isBoss ? ch.bossTitle : `${ch.name} #${subNo}`;
-  const ico = isBoss ? ch.bossIco : ch.ico;
+  const maxMistakes = stage <= 20 ? 3 : stage <= 65 ? 2 : isBoss && stage >= 90 ? 0 : 1;
+  const maxHints = stage <= 15 ? 3 : stage <= 50 ? 2 : stage <= 85 ? 1 : isBoss ? 0 : 1;
+  const targetSec = Math.min(960, Math.round(210 + Math.min(stage, 110) * 6.5));
+  const cycleSuffix = worldCycle > 0 ? ` +${worldCycle}` : "";
+  const title = isBoss
+    ? `${ch.bossTitle}${cycleSuffix}`
+    : isHard
+    ? `해골 하드 챌린지 #${stage}`
+    : `${ch.name}${cycleSuffix} · Step ${subNo}`;
+  const ico = isBoss ? ch.bossIco : isHard ? "😈" : ch.ico;
+  const coinReward = isBoss ? 120 : isHard ? 75 : 40;
   const hintTxt = maxHints === 0 ? "노힌트" : `힌트 ${maxHints}회 이하`;
   const mistTxt = maxMistakes === 0 ? "무실수" : `실수 ${maxMistakes}회 이하`;
 
   return {
     stage,
-    chapter: chIdx + 1,
-    grade: ch.grade, // 초급 | 중급 | 상급
-    tier: ch.tier,
-    tierLabel: ch.grade,
+    chapter,
+    grade,
+    tier,
+    tierLabel: grade,
     isBoss,
+    isHard,
+    nodeKind,
+    coinReward,
     title,
     ico,
     blanks,
@@ -107,7 +197,9 @@ export const SUDOKU_MISSION_STAGES = Array.from({ length: 100 }, (_, idx) => {
     maxHints,
     goal: `빈칸 ${blanks}개 · ${mistTxt} · ${hintTxt}`,
   };
-});
+}
+
+export const SUDOKU_MISSION_STAGES = Array.from({ length: 100 }, (_, idx) => getSudokuStageMeta(idx + 1));
 
 const SDK_MISSION_KEY = "sgame_sudoku_mission_v1";
 
@@ -115,28 +207,42 @@ export const sudokuMissionStore = {
   load() {
     try {
       const raw = JSON.parse(localStorage.getItem(SDK_MISSION_KEY) || "{}");
-      const unlocked = Math.max(1, Math.min(SUDOKU_MISSION_STAGES.length, Number(raw.unlocked || 1)));
+      // 레벨 상한 없이 클리어할수록 무한 확장!
+      const unlocked = Math.max(1, Math.floor(Number(raw.unlocked || 1)));
       const stars = raw.stars && typeof raw.stars === "object" ? raw.stars : {};
       const bestTimes = raw.bestTimes && typeof raw.bestTimes === "object" ? raw.bestTimes : {};
-      return { unlocked, stars, bestTimes };
+      const coins = Math.max(0, Math.floor(Number(raw.coins ?? 150)));
+      const winStreak = Math.max(0, Math.floor(Number(raw.winStreak || 0)));
+      return { unlocked, stars, bestTimes, coins, hearts: 5, winStreak };
     } catch (_) {
-      return { unlocked: 1, stars: {}, bestTimes: {} };
+      return { unlocked: 1, stars: {}, bestTimes: {}, coins: 150, hearts: 5, winStreak: 0 };
     }
   },
   recordClear(stageNo, starsEarned, elapsedSec) {
     const data = this.load();
+    const meta = getSudokuStageMeta(stageNo);
     const k = String(stageNo);
     const prevStars = Number(data.stars[k] || 0);
     data.stars[k] = Math.max(prevStars, starsEarned);
     const prevTime = Number(data.bestTimes[k] || 0);
     if (!prevTime || elapsedSec < prevTime) data.bestTimes[k] = elapsedSec;
-    const nextUnlock = Math.min(SUDOKU_MISSION_STAGES.length, stageNo + 1);
+    const nextUnlock = stageNo + 1;
     const newlyUnlocked = nextUnlock > data.unlocked;
     if (newlyUnlocked) data.unlocked = nextUnlock;
+    const coinsEarned = newlyUnlocked
+      ? meta.coinReward + starsEarned * 15
+      : Math.max(10, Math.round(meta.coinReward * 0.35));
+    data.coins = (data.coins || 0) + coinsEarned;
+    data.winStreak = (data.winStreak || 0) + 1;
     try {
       localStorage.setItem(SDK_MISSION_KEY, JSON.stringify(data));
     } catch (_) {}
-    return { ...data, newlyUnlocked, nextStage: stageNo < SUDOKU_MISSION_STAGES.length ? stageNo + 1 : null };
+    return {
+      ...data,
+      newlyUnlocked,
+      coinsEarned,
+      nextStage: stageNo + 1,
+    };
   },
 };
 
@@ -325,7 +431,7 @@ function _finalizeLocalSudoku(sess, elapsedSec) {
   sess.completed = true;
   sess._hidden = [];
   sess.elapsed_seconds = Math.max(1, elapsedSec);
-  const stageBonus = sess.mission_stage ? sess.mission_stage.stage * 20 : 0;
+  const stageBonus = sess.mission_stage ? Math.min(2500, sess.mission_stage.stage * 20) : 0;
   sess.score = sdkScore(sess.difficulty, sess.elapsed_seconds, sess.mistakes, sess.hints_used) + stageBonus;
   if (sess.mission_stage && !sess.mission_result) {
     const stars = sdkEvaluateMissionStars(sess.mission_stage, sess.elapsed_seconds, sess.mistakes, sess.hints_used);
@@ -333,6 +439,8 @@ function _finalizeLocalSudoku(sess, elapsedSec) {
     sess.mission_result = {
       stage: sess.mission_stage.stage,
       stars,
+      coinsEarned: saved.coinsEarned || 0,
+      totalCoins: saved.coins || 0,
       newlyUnlocked: saved.newlyUnlocked,
       nextStage: saved.nextStage,
       unlocked: saved.unlocked,
@@ -344,10 +452,7 @@ export const localSudoku = {
   _sessions: new Map(),
 
   start(mode = "solo", difficulty = "medium", missionStageNo = null) {
-    const stageMeta =
-      missionStageNo != null
-        ? SUDOKU_MISSION_STAGES.find((s) => s.stage === Number(missionStageNo)) || SUDOKU_MISSION_STAGES[0]
-        : null;
+    const stageMeta = missionStageNo != null ? getSudokuStageMeta(Number(missionStageNo)) : null;
     const diff = stageMeta
       ? stageMeta.tier
       : mode === "daily"

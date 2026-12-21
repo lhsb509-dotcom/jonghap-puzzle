@@ -20,6 +20,7 @@ from app.config import WEB_DIR
 _MODULE_ORDER: List[str] = [
     "js/api.js",
     "js/sound.js",
+    "js/boardZoom.js",
     "js/localEngine.js",
     "js/views/sudokuView.js",
     "js/views/omokView.js",

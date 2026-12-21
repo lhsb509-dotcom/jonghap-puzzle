@@ -3,9 +3,10 @@
  * - 부분 DOM 갱신(syncOmokRoomUI)으로 착수·미리보기 시 화면 위아래 흔들림 0px!
  * - 뷰포트 높이 연동 원목 바둑판으로 바둑판과 착수 스위치가 하나의 창에 고정 표시!
  */
-import { api, buildInviteLink, connectRoomWS, esc, shareOrCopyLink } from "../api.js?v=25";
-import { localOmok, OMOK_MISSION_STAGES, omokMissionStore } from "../localEngine.js?v=25";
-import { launchConfetti, sfx } from "../sound.js?v=25";
+import { api, buildInviteLink, connectRoomWS, esc, shareOrCopyLink } from "../api.js?v=26";
+import { bindBoardZoom, ensureZoomState, renderBoardZoomBar, resetZoomState, wrapBoardZoomViewport } from "../boardZoom.js?v=26";
+import { localOmok, OMOK_MISSION_STAGES, omokMissionStore } from "../localEngine.js?v=26";
+import { launchConfetti, sfx } from "../sound.js?v=26";
 
 const OMOK_GRADE_META = [
   { key: "초급", cls: "g-beginner", label: "🌱 초급 (1~30)", chapters: [1, 2, 3] },
@@ -485,6 +486,7 @@ export function enterOmokRoom(rm, root, ctx) {
   st.wsClose = null;
   st.room = rm;
   st.pending = null;
+  resetZoomState(st);
   if (st.confirmTap === undefined) st.confirmTap = true;
 
   if (rm.mode === "pvp") {
@@ -563,12 +565,16 @@ function renderOmokRoom(root, ctx) {
       <!-- 고정 1줄 턴 / 상태 배너 (높이 변동 0px!) -->
       <div class="turn-banner omok-turn-fixed" id="omokTurnBanner"></div>
 
-      <!-- 15x15 3D 입체 원목 오목판 (뷰포트 높이 자동 맞춤) -->
-      <div class="omok-3d-scene ${is3d ? "is-3d" : ""}" id="omok3dScene">
-        <div class="omok-board-frame">
-          <canvas id="omokCanvas" class="omok-canvas"></canvas>
-        </div>
-      </div>
+      ${renderBoardZoomBar(ensureZoomState(st), "오목판 확대/축소")}
+      <!-- 15x15 3D 입체 원목 오목판 (두 손가락 핀치 확대·이동 지원) -->
+      ${wrapBoardZoomViewport(
+        `<div class="omok-3d-scene ${is3d ? "is-3d" : ""}" id="omok3dScene">
+           <div class="omok-board-frame">
+             <canvas id="omokCanvas" class="omok-canvas"></canvas>
+           </div>
+         </div>`,
+        ensureZoomState(st)
+      )}
 
       <!-- 하단 고정 컨트롤 & 착수 스위치 (바둑판과 한 화면에 함께 표시) -->
       <div class="omok-action-bar">
@@ -599,6 +605,7 @@ function renderOmokRoom(root, ctx) {
   `;
 
   const canvas = root.querySelector("#omokCanvas");
+  bindBoardZoom(root, st);
 
   root.querySelector("#btnOmok3dToggle").addEventListener("click", () => {
     st.view3d = st.view3d === false ? true : false;
@@ -1163,9 +1170,9 @@ function drawAnimalStone(ctx, x, y, rad, stone, themeKey, alpha = 1) {
 
 function drawOmokBoard(canvas, room, pending, themeKey = "cat_rabbit") {
   if (!canvas) return;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = Math.min((window.devicePixelRatio || 1) * 1.5, 3);
   const availW = (canvas.parentElement?.clientWidth || 360) - 10;
-  const availH = Math.max(248, (window.innerHeight || 800) - 348);
+  const availH = Math.max(244, (window.innerHeight || 800) - 376);
   const cssSize = Math.floor(Math.max(248, Math.min(388, availW, availH)));
   canvas.style.width = `${cssSize}px`;
   canvas.style.height = `${cssSize}px`;
