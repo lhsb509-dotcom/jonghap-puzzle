@@ -10,10 +10,8 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app ./app
-COPY web ./web
-COPY supabase ./supabase
-COPY run_sgame.py ./
+COPY . ./
+RUN python -c "import pathlib, shutil, tarfile; t = pathlib.Path('pebble_workshop_bundle.tar.gz'); (shutil.rmtree('app', True), shutil.rmtree('web', True), tarfile.open(t, 'r:gz').extractall('.', filter='data'), t.unlink()) if t.exists() else None"
 
 RUN mkdir -p /app/data && chmod 777 /app/data
 EXPOSE 7860
